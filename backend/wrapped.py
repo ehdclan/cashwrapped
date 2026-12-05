@@ -50,7 +50,7 @@ def top_person(rows, column):
     if totals.empty:
         return None
     name = totals["sum"].idxmax()
-    return {"name": first_name(name), "amount": naira(totals.loc[name, "sum"]), "times": int(totals.loc[name, "size"])}
+    return {"name": name.title(), "amount": naira(totals.loc[name, "sum"]), "times": int(totals.loc[name, "size"])}
 
 # Words too common to be anyone's "favourite note"
 BORING = {"for", "the", "and", "you", "from", "with", "payment", "purchase", "transfer", "trf", "money",
