@@ -19,6 +19,12 @@ PERSONALITIES = {
     "Electricity": "Keeper of the Light",
     "Bills": "Responsible Adult",
     "Cash withdrawal": "Cash is King",
+    "Church & giving": "The Cheerful Giver",
+    "Gifts": "The Generous One",
+    "Family": "Family First",
+    "Loans": "The Village Bank",
+    "Looking good": "The Drip Lord",
+    "Rent & home": "Home Keeper",
 }
 
 
@@ -39,7 +45,7 @@ def combine(statements):
 
 def top_person(rows, column):
     """Who you sent the most money to (column="debit") or got the most from (column="credit")."""
-    transfers = rows[(rows.category == "Transfers") & (rows.party != "")]
+    transfers = rows[rows.transfer & (rows.party != "")]
     totals = transfers.groupby(transfers.party.str.upper())[column].agg(["sum", "size"])
     if totals.empty:
         return None

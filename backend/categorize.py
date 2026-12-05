@@ -10,7 +10,7 @@ CATEGORIES = {
     "Bank charges": r"Stamp Duty|\bVAT\b|^COMM |SMS Alert|WTax",
     "Interest": r"Interest Earned|Int\.Pd",
     "Salary": r"SALARY|PAYROLL|\bWAGES?\b",
-    "Betting": r"Betting|SPORTYBET|BET9JA|BETKING|1XBET|NAIRABET|MSPORT|BETWAY|MPESA",
+    "Betting": r"Betting|SPORTYBET|BET9JA|BETKING|1XBET|NAIRABET|MSPORT|BETWAY",
     "Electricity": r"Electricity|IKEDC|EKEDC|AEDC|PHED|IBEDC|EEDC|KEDCO",
     "TV & subscriptions": r"^TV\b|DSTV|GOTV|STARTIMES|SHOWMAX|NETFLIX|SPOTIFY|YOUTUBE|APPLE\.COM",
     "Airtime & data": r"Airtime|Mobile Data",
@@ -20,8 +20,21 @@ CATEGORIES = {
     "Online shopping": r"JUMIA|KONGA|TEMU|ALIEXPRESS|Third-Party Merchant|PAYSTACK|FLUTTERWAVE",
     "Card": r"Card Payment",
     "Cash withdrawal": r"^CASH|\bATM\b",
-    "Transfers": r"Transfer|NIP| Transfer to POS",
+    "Transfers": r"Transfer|NIP|Transfer to POS",
 }
+
+# Words people type in transfer notes. Checked against the note only, so a person named "Gift" isn't a gift.
+NOTE_CATEGORIES = {
+    "Food": r"food\w*|shawarma|parfait|cake|spag\w*|chicken|eggs?|amala|bread|beans|rice|suya|lunch|dinner|breakfast|drinks?|groceries|market|fruits?|snacks?",
+    "Transport": r"transport|t ?fare|fare|cowry|keke|okada|fuel|petrol|bus|uber|bolt",
+    "Rent & home": r"rent|house|cleaning|repairs?|fix|plumb\w*|electrician|inverter|solar|gas|installation",
+    "Gifts": r"gifts?|birthday|bday|wedding|congrat\w*",
+    "Church & giving": r"offering|tithe|seed|church|donation",
+    "Family": r"upkeep|allowance|pocket money|school fees?|dad|daddy|mum|mummy|mom|mama|papa",
+    "Loans": r"loan|repay\w*|borrow\w*|debt|owe|owing",
+    "Looking good": r"hair|salon|barb(?:er|ing)|nails?|clothes|shoes?|lip\w*|makeup|perfume",
+}
+
 # Money moving between your own pockets (OWealth, SafeBox, ALAT goals): not real spending or income
 INTERNAL = r"Withdrawal and Payment|Auto-save to OWealth|SafeBox|OWealth Deposit|ALAT SELF TO|^(?:Goal|Fixed|Initial)\b"
 
@@ -37,9 +50,15 @@ def categorize(owner, df):
     df["party"] = sent_to.where(df.debit > 0, got_from).fillna("")
 
     to_self = df.party.str.lower().apply(lambda party: all(w in party for w in owner.lower().split()))
+    df["transfer"] = df.category == "Transfers"
     df["internal"] = (desc.str.contains(INTERNAL, case=False)
-                      | (to_self & (df.category == "Transfers"))
+                      | (to_self & df.transfer)
                       | ((df.account == "opay savings") & (df.category != "Interest")))
+
+    # A transfer's note often says what it was for: "Transfer to Chinedu | ... | shawarma" is really Food
+    note = desc.str.extract(r"(?:\||\s-\s)\s*([^|]*?)\s*$")[0].fillna("")  # after the last "|" (OPay) or " - " (ALAT)
+    for name, words in reversed(NOTE_CATEGORIES.items()):  # reversed, so the first match wins
+        df.loc[df.transfer & note.str.contains(rf"\b(?:{words})\b", case=False), "category"] = name
     return df
 
 
