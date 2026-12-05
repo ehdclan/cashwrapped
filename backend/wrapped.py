@@ -96,33 +96,46 @@ def wrapped(real, owner):
     }
 
 
-def person(real, query):
-    """Search people by name, e.g. person(real, "chinedu").
+def people(real):
+    """Your stats with everyone you've sent money to or received money from, biggest first.
 
-    Several people match: returns {"matches": [their full names]} to pick from.
-    One person matches (or you pass an exact full name): returns your stats with them.
+    The app gets this whole list once and searches it in the browser, so statements never need re-uploading.
     """
-    names = real.party.str.upper()
-    query = query.upper()
-    rows = real[names == query] if (names == query).any() else real[names.str.contains(query, regex=False)]
-    matches = sorted(rows.party.str.upper().unique())
-    if len(matches) != 1:
-        return {"matches": matches}
+    rows = real[real.party != ""]
+    result = []
+    for name, group in rows.groupby(rows.party.str.upper()):
+        sent, got = group[group.debit > 0], group[group.credit > 0]
+        result.append({
+            "name": name.title(),
+            "sent": naira(sent.debit.sum()),
+            "times_sent": len(sent),
+            "biggest_sent": naira(sent.debit.max() if len(sent) else 0),
+            "received": naira(got.credit.sum()),
+            "times_received": len(got),
+            "biggest_received": naira(got.credit.max() if len(got) else 0),
+            "first": str(group.date.min().date()),
+            "last": str(group.date.max().date()),
+            "busiest_month": group.date.dt.strftime("%B %Y").value_counts().idxmax(),
+        })
+    return sorted(result, key=lambda p: p["sent"] + p["received"], reverse=True)
 
-    sent, got = rows[rows.debit > 0], rows[rows.credit > 0]
-    return {
-        "name": matches[0],
-        "sent": naira(sent.debit.sum()),
-        "times_sent": len(sent),
-        "biggest_sent": naira(sent.debit.max() if len(sent) else 0),
-        "received": naira(got.credit.sum()),
-        "times_received": len(got),
-        "biggest_received": naira(got.credit.max() if len(got) else 0),
-        "first": str(rows.date.min().date()),
-        "last": str(rows.date.max().date()),
-        "busiest_month": rows.date.dt.strftime("%B %Y").value_counts().idxmax(),
-    }
 
+if __name__ == "__main__":
+    # uv run wrapped.py samples/opay.pdf samples/alat.pdf
+    # uv run wrapped.py --person chinedu samples/opay.pdf samples/alat.pdf
+    paths = sys.argv[1:]
+    query = None
+    if paths[0] == "--person":
+        query, paths = paths[1].upper(), paths[2:]
+
+    statements = [parse_statement(path, getpass(f"Password for {path} (press Enter if none): ") or None)
+                  for path in paths]
+    real = combine(statements)
+    if query:
+        result = [p for p in people(real) if query in p["name"].upper()]
+    else:
+        result = wrapped(real, statements[0][0])
+    print(json.dumps(result, indent=2))
 
 if __name__ == "__main__":
     # uv run wrapped.py samples/opay.pdf samples/alat.pdf
