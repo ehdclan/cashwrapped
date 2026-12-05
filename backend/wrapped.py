@@ -27,6 +27,8 @@ PERSONALITIES = {
     "Rent & home": "Home Keeper",
 }
 
+# Big Nigerian brands that get their own slide when they show up in a statement
+MERCHANTS = {"Chowdeck": "CHOWDECK", "Bokku Mart": "BOKKU", "Glovo": "GLOVO", "Konga": "KONGA", "Jumia": "JUMIA"}
 
 def naira(amount):
     return round(float(amount), 2)
@@ -67,6 +69,15 @@ def favourite_note(spent):
     counts = words.value_counts()
     return {"word": counts.index[0], "times": int(counts.iloc[0])}
 
+def merchants(spent):
+    """e.g. {"Chowdeck": {"amount": 142041.0, "times": 20}}, only for brands you actually paid."""
+    result = {}
+    for name, pattern in MERCHANTS.items():
+        rows = spent[spent.description.str.contains(pattern, case=False)]
+        if len(rows):
+            result[name] = {"amount": naira(rows.debit.sum()), "times": len(rows)}
+    return result
+
 def wrapped(real, owner):
     spent, received = real[real.debit > 0], real[real.credit > 0]
         # Overlap on purpose: a transfer noted "shawarma" counts under Transfers and Food
@@ -92,6 +103,7 @@ def wrapped(real, owner):
         "bank_charges": naira(by_category.get("Bank charges", 0)),
         "interest_earned": naira(received[received.category == "Interest"].credit.sum()),
         "favourite_note": favourite_note(spent),
+        "merchants": merchants(spent),
         "personality": PERSONALITIES[fun_spending[0]] if fun_spending else "The Plug",
     }
 
