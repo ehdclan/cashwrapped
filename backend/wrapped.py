@@ -9,9 +9,14 @@ from statements import parse_statement
 
 # Your top spending category (ignoring transfers) decides your money personality
 PERSONALITIES = {
-    "Card & POS": "The Swipe Lord",
+    "Betting": "The Odds Whisperer. OGBAFIA!",
+    "Food": "The Foodie",
+    "Card": "The Swipe Lord",
     "Online shopping": "Add-to-Cart Champion",
+    "Transport": "Always on the Move",
+    "TV & subscriptions": "The Binge Watcher",
     "Airtime & data": "Always Online",
+    "Electricity": "Keeper of the Light",
     "Bills": "Responsible Adult",
     "Cash withdrawal": "Cash is King",
 }
@@ -26,6 +31,12 @@ def first_name(name):
     return name.split()[0].title() if name.strip() else "Someone"
 
 
+def combine(statements):
+    """statements: a list of (owner, transactions) from parse_statement. Returns real (non-internal) transactions."""
+    df = pd.concat([categorize(owner, rows) for owner, rows in statements], ignore_index=True)
+    return df[~df.internal]
+
+
 def top_person(rows, column):
     """Who you sent the most money to (column="debit") or got the most from (column="credit")."""
     transfers = rows[(rows.category == "Transfers") & (rows.party != "")]
@@ -36,21 +47,17 @@ def top_person(rows, column):
     return {"name": first_name(name), "amount": naira(totals.loc[name, "sum"]), "times": int(totals.loc[name, "size"])}
 
 
-def wrapped(statements):
-    """statements: a list of (owner, transactions) from parse_statement. Returns the Wrapped stats."""
-    df = pd.concat([categorize(owner, rows) for owner, rows in statements], ignore_index=True)
-    real = df[~df.internal]
+def wrapped(real, owner):
     spent, received = real[real.debit > 0], real[real.credit > 0]
-
     by_category = spent.groupby("category").debit.sum().sort_values(ascending=False)
     by_day = spent.groupby(spent.date.dt.date).debit.sum()
     by_month = spent.groupby(spent.date.dt.strftime("%B %Y")).debit.sum()
     fun_spending = [c for c in by_category.index if c in PERSONALITIES]
 
     return {
-        "name": first_name(statements[0][0]),
-        "from": str(df.date.min().date()),
-        "to": str(df.date.max().date()),
+        "name": first_name(owner),
+        "from": str(real.date.min().date()),
+        "to": str(real.date.max().date()),
         "total_spent": naira(spent.debit.sum()),
         "total_received": naira(received.credit.sum()),
         "transactions": len(real),
@@ -65,8 +72,43 @@ def wrapped(statements):
     }
 
 
+def person(real, query):
+    """Search people by name, e.g. person(real, "chinedu").
+
+    Several people match: returns {"matches": [their full names]} to pick from.
+    One person matches (or you pass an exact full name): returns your stats with them.
+    """
+    names = real.party.str.upper()
+    query = query.upper()
+    rows = real[names == query] if (names == query).any() else real[names.str.contains(query, regex=False)]
+    matches = sorted(rows.party.str.upper().unique())
+    if len(matches) != 1:
+        return {"matches": matches}
+
+    sent, got = rows[rows.debit > 0], rows[rows.credit > 0]
+    return {
+        "name": matches[0],
+        "sent": naira(sent.debit.sum()),
+        "times_sent": len(sent),
+        "biggest_sent": naira(sent.debit.max() if len(sent) else 0),
+        "received": naira(got.credit.sum()),
+        "times_received": len(got),
+        "biggest_received": naira(got.credit.max() if len(got) else 0),
+        "first": str(rows.date.min().date()),
+        "last": str(rows.date.max().date()),
+        "busiest_month": rows.date.dt.strftime("%B %Y").value_counts().idxmax(),
+    }
+
+
 if __name__ == "__main__":
-    # e.g. uv run wrapped.py samples/opay.pdf samples/alat.pdf
+    # uv run wrapped.py samples/opay.pdf samples/alat.pdf
+    # uv run wrapped.py --person chinedu samples/opay.pdf samples/alat.pdf
+    paths = sys.argv[1:]
+    query = None
+    if paths[0] == "--person":
+        query, paths = paths[1], paths[2:]
+
     statements = [parse_statement(path, getpass(f"Password for {path} (press Enter if none): ") or None)
-                  for path in sys.argv[1:]]
-    print(json.dumps(wrapped(statements), indent=2))
+                  for path in paths]
+    real = combine(statements)
+    print(json.dumps(person(real, query) if query else wrapped(real, statements[0][0]), indent=2))
