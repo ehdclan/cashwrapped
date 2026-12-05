@@ -1,0 +1,32 @@
+@import "tailwindcss";
+
+/* Colours of a Nigerian bank alert: red debit, green credit, a highlighter, a night-blue banking app, receipt paper */
+@theme inline {
+  --color-ink: #121212;
+  --color-paper: #fafaf7;
+  --color-debit: #c8102e;
+  --color-credit: #0a7d4f;
+  --color-marker: #ffd400;
+  --color-night: #1f1d7a;
+  --font-display: var(--font-big-shoulders);
+  --font-sans: var(--font-geologica);
+  --font-mono: var(--font-plex-mono);
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+/* Each slide's text rises in, one line after another */
+@keyframes rise {
+  from { opacity: 0; transform: translateY(1.5rem); }
+  to { opacity: 1; transform: none; }
+}
+.rise { animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.rise-2 { animation-delay: 0.15s; }
+.rise-3 { animation-delay: 0.35s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rise { animation: none; }
+}
