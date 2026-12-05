@@ -227,3 +227,4 @@ __marimo__/
 __pycache__/
 *.pdf
 backend/samples/
+.DS_Store
