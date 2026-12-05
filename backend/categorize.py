@@ -10,12 +10,17 @@ CATEGORIES = {
     "Bank charges": r"Stamp Duty|\bVAT\b|^COMM |SMS Alert|WTax",
     "Interest": r"Interest Earned|Int\.Pd",
     "Salary": r"SALARY|PAYROLL|\bWAGES?\b",
+    "Betting": r"Betting|SPORTYBET|BET9JA|BETKING|1XBET|NAIRABET|MSPORT|BETWAY|MPESA",
+    "Electricity": r"Electricity|IKEDC|EKEDC|AEDC|PHED|IBEDC|EEDC|KEDCO",
+    "TV & subscriptions": r"^TV\b|DSTV|GOTV|STARTIMES|SHOWMAX|NETFLIX|SPOTIFY|YOUTUBE|APPLE\.COM",
     "Airtime & data": r"Airtime|Mobile Data",
-    "Bills": r"Electricity|^TV\b|^Bills",
-    "Online shopping": r"JUMIA|GLOVO|Third-Party Merchant|PAYSTACK",
-    "Card & POS": r"Card Payment|Transfer to POS",
+    "Bills": r"^Bills|SPECTRANET|STARLINK|\bWATER\b",
+    "Food": r"CHOWDECK|GLOVO|CHICKEN REPUBLIC|\bKFC\b|DOMINO|BOKKU",
+    "Transport": r"\bUBER\b|\bBOLT\b|INDRIVE",
+    "Online shopping": r"JUMIA|KONGA|TEMU|ALIEXPRESS|Third-Party Merchant|PAYSTACK|FLUTTERWAVE",
+    "Card": r"Card Payment",
     "Cash withdrawal": r"^CASH|\bATM\b",
-    "Transfers": r"Transfer|NIP",
+    "Transfers": r"Transfer|NIP| Transfer to POS",
 }
 # Money moving between your own pockets (OWealth, SafeBox, ALAT goals): not real spending or income
 INTERNAL = r"Withdrawal and Payment|Auto-save to OWealth|SafeBox|OWealth Deposit|ALAT SELF TO|^(?:Goal|Fixed|Initial)\b"
