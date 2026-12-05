@@ -17,7 +17,7 @@ CATEGORIES = {
     "Bills": r"^Bills|SPECTRANET|STARLINK|\bWATER\b",
     "Food": r"CHOWDECK|GLOVO|CHICKEN REPUBLIC|\bKFC\b|DOMINO|BOKKU",
     "Transport": r"\bUBER\b|\bBOLT\b|INDRIVE",
-    "Online shopping": r"JUMIA|KONGA|TEMU|ALIEXPRESS|Third-Party Merchant|PAYSTACK|FLUTTERWAVE",
+    "Online shopping": r"JUMIA|KONGA|TEMU|ALIEXPRESS|Third-Party Merchant|PAYSTACK|FLUTTERWAVE|Monnify",
     "Card": r"Card Payment",
     "Cash withdrawal": r"^CASH|\bATM\b",
     "Transfers": r"Transfer|NIP|Transfer to POS",
@@ -50,15 +50,19 @@ def categorize(owner, df):
     df["party"] = sent_to.where(df.debit > 0, got_from).fillna("")
 
     to_self = df.party.str.lower().apply(lambda party: all(w in party for w in owner.lower().split()))
-    df["transfer"] = df.category == "Transfers"
     df["internal"] = (desc.str.contains(INTERNAL, case=False)
-                      | (to_self & df.transfer)
+                      | (to_self & (df.category == "Transfers"))
                       | ((df.account == "opay savings") & (df.category != "Interest")))
 
-    # A transfer's note often says what it was for: "Transfer to Chinedu | ... | shawarma" is really Food
-    note = desc.str.extract(r"(?:\||\s-\s)\s*([^|]*?)\s*$")[0].fillna("")  # after the last "|" (OPay) or " - " (ALAT)
-    for name, words in reversed(NOTE_CATEGORIES.items()):  # reversed, so the first match wins
-        df.loc[df.transfer & note.str.contains(rf"\b(?:{words})\b", case=False), "category"] = name
+    # The note typed on a transfer: "Transfer to X | Bank | Account | note" (OPay) or "... - note" (ALAT)
+    opay_note = desc.str.extract(r"(?:\|[^|]*){2}\|\s*([^|]*?)\s*$")[0]
+    alat_note = desc.str.extract(r"\s-\s+(.*?)\s*$")[0]
+    df["note"] = opay_note.fillna(alat_note).fillna("").where(df.category == "Transfers", "")
+
+    # What the note says it was for. The row stays a Transfer: "shawarma" counts under Transfers AND Food.
+    df["note_category"] = np.select(
+        [df.note.str.contains(rf"\b(?:{words})\b", case=False) for words in NOTE_CATEGORIES.values()],
+        list(NOTE_CATEGORIES), "")
     return df
 
 

@@ -45,17 +45,34 @@ def combine(statements):
 
 def top_person(rows, column):
     """Who you sent the most money to (column="debit") or got the most from (column="credit")."""
-    transfers = rows[rows.transfer & (rows.party != "")]
+    transfers = rows[(rows.category == "Transfers") & (rows.party != "")]
     totals = transfers.groupby(transfers.party.str.upper())[column].agg(["sum", "size"])
     if totals.empty:
         return None
     name = totals["sum"].idxmax()
     return {"name": first_name(name), "amount": naira(totals.loc[name, "sum"]), "times": int(totals.loc[name, "size"])}
 
+# Words too common to be anyone's "favourite note"
+BORING = {"for", "the", "and", "you", "from", "with", "payment", "purchase", "transfer", "trf", "money",
+          "funds", "balance", "thank", "thanks", "pls", "please", "new", "half", "this", "that"}
+
+
+def favourite_note(spent):
+    """The word you typed most in your transfer notes, e.g. {"word": "shawarma", "times": 24}."""
+    names = set(" ".join(spent.party).lower().split())  # leave people's names out
+    words = spent.note.str.lower().str.findall(r"[a-z]{3,}").explode().dropna()
+    words = words[~words.isin(BORING | names)]
+    if words.empty:
+        return None
+    counts = words.value_counts()
+    return {"word": counts.index[0], "times": int(counts.iloc[0])}
 
 def wrapped(real, owner):
     spent, received = real[real.debit > 0], real[real.credit > 0]
-    by_category = spent.groupby("category").debit.sum().sort_values(ascending=False)
+        # Overlap on purpose: a transfer noted "shawarma" counts under Transfers and Food
+    by_category = (spent.groupby("category").debit.sum()
+                   .add(spent[spent.note_category != ""].groupby("note_category").debit.sum(), fill_value=0)
+                   .sort_values(ascending=False))
     by_day = spent.groupby(spent.date.dt.date).debit.sum()
     by_month = spent.groupby(spent.date.dt.strftime("%B %Y")).debit.sum()
     fun_spending = [c for c in by_category.index if c in PERSONALITIES]
@@ -74,6 +91,7 @@ def wrapped(real, owner):
         "biggest_month": {"month": by_month.idxmax(), "amount": naira(by_month.max())},
         "bank_charges": naira(by_category.get("Bank charges", 0)),
         "interest_earned": naira(received[received.category == "Interest"].credit.sum()),
+        "favourite_note": favourite_note(spent),
         "personality": PERSONALITIES[fun_spending[0]] if fun_spending else "The Plug",
     }
 
