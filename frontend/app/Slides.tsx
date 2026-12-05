@@ -28,6 +28,8 @@ export type WrappedData = {
   interest_earned: number;
   favourite_note: { word: string; times: number } | null;
   merchants: Record<string, { amount: number; times: number }>;
+  brands: Record<string, string[]>; // category -> brands paid in it, e.g. {"Airtime & data": ["MTN", "Airtel"]}
+  banks: string[];                  // e.g. ["alat", "opay"]
   personality: string;
 };
 
@@ -46,6 +48,7 @@ type Slide = {
   effect?: "confetti" | "balloons" | "money-out" | "money-in";
   receipt?: [string, string][]; // only on the final slide
   logo?: string;           // a brand's logo, shown above the alert line
+  icons?: string[];        // or a row of app icons (names from ICONS)
 };
 
 const day = (iso: string, options: Intl.DateTimeFormatOptions) =>
@@ -62,6 +65,29 @@ const BRANDS: Record<string, { logo: string; colors: string }> = {
   "Domino's": { logo: "/brands/dominos.png", colors: "bg-night text-paper" },
   KFC: { logo: "/brands/kfc.svg", colors: "bg-paper text-ink" },
 };
+
+// App icons (from each brand's own website) for category slides and the loading screen's alerts.
+// Keys are the names the backend sends: CATEGORY_BRANDS in backend/wrapped.py, and bank names.
+export const ICONS: Record<string, string> = {
+  MTN: "/icons/mtn.png",
+  Airtel: "/icons/airtel.svg",
+  Glo: "/icons/glo.png",
+  DStv: "/icons/dstv.png",
+  GOtv: "/icons/gotv.png",
+  Netflix: "/icons/netflix.png",
+  Spotify: "/icons/spotify.png",
+  Bolt: "/icons/bolt.png",
+  SportyBet: "/icons/sportybet.png",
+  Bet9ja: "/icons/bet9ja.png",
+  BetKing: "/icons/betking.png",
+  "Ikeja Electric": "/icons/ikeja-electric.png",
+  "Eko Electricity": "/icons/eko-electricity.png",
+  opay: "/icons/opay.svg",
+  alat: "/icons/alat.svg",
+};
+
+// Categories that always get the same colour
+const CATEGORY_COLORS: Record<string, string> = { "Airtime & data": "bg-marker text-ink" };
 
 // Spotlight slides take turns with these colours
 const TURNS = ["bg-night text-paper", "bg-debit text-paper", "bg-paper text-ink", "bg-credit text-paper", "bg-marker text-ink"];
@@ -154,8 +180,9 @@ export function buildSlides(w: WrappedData, people: PersonStats[], accounts: num
       sub: say.food(food),
     },
     ...spotlights.map(([name, amount, line], i): Slide => ({
-      colors: BRANDS[name]?.colors ?? TURNS[i % TURNS.length],
+      colors: BRANDS[name]?.colors ?? CATEGORY_COLORS[name] ?? TURNS[i % TURNS.length],
       logo: BRANDS[name]?.logo,
+      icons: w.brands[name],
       tag: "DR",
       alert: `${naira(amount, true)} · ${name}`,
       big: naira(amount),
@@ -200,6 +227,7 @@ export function buildSlides(w: WrappedData, people: PersonStats[], accounts: num
       alert: `${naira(w.bank_charges, true)} · bank charges`,
       big: naira(w.bank_charges),
       amount: w.bank_charges,
+      icons: w.banks,
       guess: w.bank_charges > 0 ? `How much do you think your ${accounts === 1 ? "bank" : "banks"} charged you?` : undefined,
       sub: say.charges(w.bank_charges, w.interest_earned, accounts),
       effect: w.interest_earned > w.bank_charges ? "confetti" : undefined,
@@ -266,6 +294,12 @@ const riseIn: Variants = {
   show: { y: 0, opacity: 1, scale: 1, transition: { type: "spring", stiffness: 260, damping: 20 } },
 };
 
+// App icons pop in one by one, with a little twist
+const popIn: Variants = {
+  hidden: { scale: 0, rotate: -25 },
+  show: { scale: 1, rotate: 0, transition: { type: "spring", stiffness: 400, damping: 14 } },
+};
+
 function bigSize(text: string) {
   // Shrink the big text until its longest word fits on one line, so numbers and names never split.
   // cqw = % of the slide's width (works on phones and in the desktop frame alike).
@@ -310,6 +344,16 @@ function Reveal({ slide, picked, n }: { slide: Slide; picked?: Pick; n: number }
     : say.guessResult(picked, slide.amount!, n);
   return (
     <motion.div variants={lines} initial="hidden" animate="show" className="flex flex-1 flex-col justify-center">
+      {slide.icons?.some((name) => ICONS[name]) && (
+        <motion.div variants={lines} className="mb-6 flex gap-3">
+          {slide.icons.filter((name) => ICONS[name]).map((name) => (
+            <motion.div key={name} variants={popIn}>
+              <Image src={ICONS[name]} alt={name} width={64} height={64} unoptimized
+                className="size-12 rounded-xl bg-white object-contain shadow-lg md:size-16" />
+            </motion.div>
+          ))}
+        </motion.div>
+      )}
       {slide.logo && (
         <motion.div variants={dropIn} className="mb-6">
           {/* alt is empty: the alert line below already names the brand. width/height only give the file's shape; the

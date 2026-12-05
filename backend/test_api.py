@@ -39,3 +39,15 @@ def test_real_statement():
     response = client.post("/wrapped", files=upload("alat.pdf", SAMPLE.read_bytes()))
     assert response.status_code == 200
     assert response.json()["wrapped"]["total_spent"] > 0
+
+@pytest.mark.skipif(not SAMPLE.exists(), reason="needs a real statement in samples/")
+def test_peek_returns_alerts():
+    response = client.post("/peek", files=[("file", ("alat.pdf", SAMPLE.read_bytes(), "application/pdf"))])
+    alerts = response.json()["alerts"]
+    assert response.status_code == 200 and alerts
+    assert {alert["tag"] for alert in alerts} <= {"DR", "CR"} and all(alert["amount"] > 0 for alert in alerts)
+
+
+def test_peek_ignores_non_pdfs():
+    response = client.post("/peek", files=[("file", ("notes.pdf", b"hello", "application/pdf"))])
+    assert response.json() == {"alerts": []}

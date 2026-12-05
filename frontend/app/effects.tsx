@@ -45,18 +45,17 @@ export function Balloons({ count = 9 }: { count?: number }) {
   );
 }
 
-/** Naira notes: fluttering up and away ("out") or raining down ("in"). */
+/** ₦1000 notes (public/naira-1000.svg): fluttering up and away ("out") or raining down ("in"). */
 export function Notes({ direction }: { direction: "out" | "in" }) {
   const out = direction === "out";
   return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden opacity-30">
+    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
       {Array.from({ length: 12 }, (_, i) => {
         const tilt = i % 2 ? 1 : -1;
         return (
-          <motion.svg
+          <motion.div
             key={i}
-            viewBox="0 0 64 32"
-            className="absolute w-16 md:w-28"
+            className="absolute aspect-[151/78] w-24 rounded-sm bg-[url(/naira-1000.svg)] bg-cover shadow-lg md:w-36"
             style={{ left: `${spot(i)}%` }}
             initial={{ top: out ? "75%" : "-12%", opacity: out ? 0 : 1 }}
             animate={{
@@ -66,11 +65,7 @@ export function Notes({ direction }: { direction: "out" | "in" }) {
               x: [0, 20 * tilt, -15 * tilt, 10 * tilt],
             }}
             transition={{ duration: 2.6 + (i % 4) * 0.4, delay: (i % 6) * 0.15, ease: "easeOut" }}
-          >
-            <rect x="1" y="1" width="62" height="30" rx="3" fill="none" stroke="currentColor" strokeWidth="2" />
-            <rect x="5" y="5" width="54" height="22" rx="2" fill="currentColor" opacity="0.35" />
-            <text x="32" y="22" textAnchor="middle" fontSize="15" fontWeight="800" fill="currentColor">₦1000</text>
-          </motion.svg>
+          />
         );
       })}
     </div>

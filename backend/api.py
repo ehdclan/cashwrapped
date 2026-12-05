@@ -9,11 +9,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from statements import parse_statement
-from wrapped import combine, people, wrapped
+from wrapped import alerts, combine, people, wrapped
 
 MAX_FILES = 5
 MAX_SIZE = 10 * 1024 * 1024  # 10MB per PDF
-RATE_LIMIT = 10              # Wrapped requests...
+RATE_LIMIT = 20              # requests (each Wrapped makes two: /peek and /wrapped)...
 RATE_WINDOW = 60 * 60        # ...per IP address per hour
 
 log = logging.getLogger("cashwrapped")
@@ -46,6 +46,20 @@ async def guard(request: Request, call_next):
 # Only our own frontend may call this API from a browser. Set FRONTEND_URL when you deploy.
 app.add_middleware(CORSMiddleware, allow_origins=[os.environ.get("FRONTEND_URL", "http://localhost:3000")],
                    allow_methods=["POST"])
+
+
+@app.post("/peek")
+def peek(file: UploadFile, password: str = Form("")):
+    """A few real transactions from the first 2 pages of one statement, so the loading screen can show
+    them while /wrapped reads everything. Never fails: on any problem the loading screen keeps its samples.
+    """
+    data = file.file.read()
+    if len(data) > MAX_SIZE or not data.startswith(b"%PDF-"):
+        return {"alerts": []}
+    try:
+        return {"alerts": alerts(combine([parse_statement(BytesIO(data), password or None, pages=2)]))}
+    except Exception:  # noqa: BLE001 (on purpose: any failure just means no preview; /wrapped reports it)
+        return {"alerts": []}
 
 
 @app.post("/wrapped")

@@ -1,23 +1,28 @@
 "use client";
 
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
+import Image from "next/image";
 import { useEffect, useState } from "react";
 
-import Slides, { type PersonStats, type WrappedData } from "./Slides";
+import Slides, { ICONS, type PersonStats, type WrappedData } from "./Slides";
+import { naira } from "./voice";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
 
+type Alert = { tag: "DR" | "CR"; amount: number; note: string };
+
 // Made-up alerts for the animations. A year of these is what we turn into a Wrapped.
-const SAMPLE_ALERTS = [
-  { tag: "DR", amount: "₦4,500.00", note: "Shawarma" },
-  { tag: "CR", amount: "₦50,000.00", note: "Upkeep from Dad" },
-  { tag: "DR", amount: "₦52.50", note: "SMS alert charges" },
-  { tag: "DR", amount: "₦3,000.00", note: "MTN data" },
-  { tag: "CR", amount: "₦12.31", note: "Interest" },
-  { tag: "DR", amount: "₦15,000.00", note: "Aunty's birthday" },
-  { tag: "DR", amount: "₦25.00", note: "Stamp duty" },
-  { tag: "DR", amount: "₦2,000.00", note: "Offering" },
-] as const;
+// While a Wrapped loads, real ones from the uploaded statement take over (see /peek in backend/api.py).
+const SAMPLE_ALERTS: Alert[] = [
+  { tag: "DR", amount: 4500, note: "Shawarma" },
+  { tag: "CR", amount: 50000, note: "Upkeep from Dad" },
+  { tag: "DR", amount: 52.5, note: "SMS alert charges" },
+  { tag: "DR", amount: 3000, note: "MTN" },
+  { tag: "CR", amount: 12.31, note: "Interest" },
+  { tag: "DR", amount: 15000, note: "Aunty's birthday" },
+  { tag: "DR", amount: 5000, note: "SportyBet" },
+  { tag: "DR", amount: 2000, note: "Offering" },
+];
 
 const LOADING_LINES = [
   "Opening your statements…",
@@ -28,22 +33,25 @@ const LOADING_LINES = [
   "Almost there…",
 ];
 
-function AlertCard({ tag, amount, note }: (typeof SAMPLE_ALERTS)[number]) {
+function AlertCard({ tag, amount, note }: Alert) {
   return (
     <div className="flex items-center gap-3 rounded-2xl bg-paper/95 px-4 py-3 text-ink shadow-lg backdrop-blur">
       <span className={`rounded-md px-1.5 py-0.5 font-mono text-xs font-semibold text-paper ${tag === "DR" ? "bg-debit" : "bg-credit"}`}>
         {tag}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="font-mono text-sm font-semibold">{amount}</p>
+        <p className="font-mono text-sm font-semibold">{naira(amount, true)}</p>
         <p className="truncate text-xs opacity-60">{note}</p>
       </div>
+      {ICONS[note] && (
+        <Image src={ICONS[note]} alt="" width={32} height={32} unoptimized className="size-8 rounded-lg bg-white object-contain" />
+      )}
     </div>
   );
 }
 
 /** Alerts land one after another and stack up, like a phone's lock screen on a busy day. */
-function AlertStack() {
+function AlertStack({ alerts = SAMPLE_ALERTS }: { alerts?: Alert[] }) {
   const [count, setCount] = useState(1);
   useEffect(() => {
     const timer = setInterval(() => setCount((c) => c + 1), 1400);
@@ -64,7 +72,7 @@ function AlertStack() {
             exit={{ opacity: 0, scale: 0.85, transition: { duration: 0.3 } }}
             transition={{ type: "spring", stiffness: 320, damping: 24 }}
           >
-            <AlertCard {...SAMPLE_ALERTS[n % SAMPLE_ALERTS.length]} />
+            <AlertCard {...alerts[n % alerts.length]} />
           </motion.div>
         ))}
       </AnimatePresence>
@@ -82,6 +90,10 @@ function Phone() {
       className="w-full max-w-sm rounded-[2.75rem] border-8 border-ink bg-night p-5 pt-8 text-paper shadow-2xl"
       aria-hidden
     >
+      {/* The Dynamic Island, with its camera */}
+      <div className="mx-auto -mt-4 mb-4 flex h-7 w-28 items-center justify-end rounded-full bg-ink px-2.5">
+        <span className="size-2.5 rounded-full bg-[#1c2433] ring-1 ring-white/10" />
+      </div>
       <p className="text-center text-sm opacity-80">Thursday, 31 December</p>
       <p className="text-center font-display text-7xl leading-none">23:59</p>
       <div className="mt-6">
@@ -118,7 +130,7 @@ function Title() {
   );
 }
 
-function Loading() {
+function Loading({ alerts }: { alerts: Alert[] }) {
   const [line, setLine] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => setLine((l) => Math.min(l + 1, LOADING_LINES.length - 1)), 2200);
@@ -133,7 +145,8 @@ function Loading() {
       role="status"
     >
       <div className="w-full max-w-xs">
-        <AlertStack />
+        {/* A new key when the real alerts arrive: the stack starts over with them */}
+        <AlertStack key={alerts === SAMPLE_ALERTS ? "samples" : "real"} alerts={alerts} />
       </div>
       <AnimatePresence mode="wait">
         <motion.p
@@ -157,6 +170,7 @@ export default function Home() {
   const [result, setResult] = useState<{ wrapped: WrappedData; people: PersonStats[] } | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [alerts, setAlerts] = useState(SAMPLE_ALERTS);
 
   const choose = (list: FileList | null) => {
     setFiles(Array.from(list ?? []).filter((file) => file.type === "application/pdf").slice(0, 5));
@@ -167,6 +181,16 @@ export default function Home() {
     event.preventDefault();
     setLoading(true);
     setError("");
+    setAlerts(SAMPLE_ALERTS);
+
+    // Meanwhile, a quick look at the first statement's first pages gives the loading screen real alerts
+    const peek = new FormData();
+    peek.append("file", files[0]);
+    peek.append("password", passwords[0] ?? "");
+    fetch(`${API_URL}/peek`, { method: "POST", body: peek })
+      .then((response) => response.json())
+      .then((body) => body.alerts?.length && setAlerts(body.alerts))
+      .catch(() => {}); // no preview: the samples keep playing
 
     // One password per file, in the same order ("" when a file has none)
     const form = new FormData();
@@ -314,7 +338,7 @@ export default function Home() {
           </div>
         </main>
       )}
-      {loading && <Loading />}
+      {loading && <Loading alerts={alerts} />}
     </MotionConfig>
   );
 }

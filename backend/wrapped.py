@@ -1,4 +1,5 @@
 import json
+import re
 import sys
 from getpass import getpass
 
@@ -28,7 +29,18 @@ PERSONALITIES = {
 }
 
 # Big Nigerian brands that get their own slide when they show up in a statement
-MERCHANTS = {"Chowdeck": "CHOWDECK", "Bokku Mart": "BOKKU", "Glovo": "GLOVO", "Konga": "KONGA", "Jumia": "JUMIA"}
+MERCHANTS = {"Chowdeck": "CHOWDECK", "Bokku Mart": "BOKKU", "Glovo": "GLOVO", "Konga": "KONGA", "Jumia": "JUMIA", "Spar Market": r"SPAR(?!KLE)", "Domino's": "DOMINO", "KFC": r"\bKFC\b"}
+
+# Brands whose logos go on a category's slide when your payments in that category mention them.
+# Patterns only run on that category's payments, so loose ones like "MTN" are safe ("AIRTIMEALATMTN").
+CATEGORY_BRANDS = {
+    "Airtime & data": {"MTN": "MTN", "Airtel": "AIRTEL", "Glo": r"GLO(?!BAL)"},
+    "TV & subscriptions": {"DStv": "DSTV", "GOtv": "GOTV", "Netflix": "NETFLIX", "Spotify": "SPOTIFY"},
+    "Transport": {"Uber": "UBER", "Bolt": r"\bBOLT\b", "inDrive": "INDRIVE"},
+    "Betting": {"SportyBet": "SPORTY", "Bet9ja": "BET9JA", "BetKing": "BETKING"},
+    "Electricity": {"Ikeja Electric": "IKEJA|IKEDC", "Eko Electricity": "EKEDC|EKO ELECTRIC"},
+}
+
 
 def naira(amount):
     return round(float(amount), 2)
@@ -78,6 +90,34 @@ def merchants(spent):
             result[name] = {"amount": naira(rows.debit.sum()), "times": len(rows)}
     return result
 
+def category_brands(spent):
+    """e.g. {"Airtime & data": ["MTN", "Airtel"]}: the brands you paid in each category, most paid first."""
+    result = {}
+    for category, brands in CATEGORY_BRANDS.items():
+        descriptions = spent[spent.category == category].description
+        counts = {name: descriptions.str.contains(pattern, case=False).sum() for name, pattern in brands.items()}
+        if seen := sorted((name for name in counts if counts[name]), key=counts.get, reverse=True):
+            result[category] = seen
+    return result
+
+
+def alert_note(row):
+    """What a bank alert would say the money was for: a brand, a person's first name, or the category."""
+    for name, pattern in [*MERCHANTS.items(), *CATEGORY_BRANDS.get(row.category, {}).items()]:
+        if re.search(pattern, row.description, re.IGNORECASE):
+            return name
+    if row.party:
+        return ("To " if row.debit > 0 else "From ") + first_name(row.party)
+    return row.category
+
+
+def alerts(real, count=8):
+    """A few real transactions as bank alerts for the loading screen, e.g. {"tag": "DR", "amount": 4500.0, "note": "Chowdeck"}."""
+    rows = real.iloc[1:count + 1]  # skip row 1: with only part of a statement read, its DR/CR can be wrong
+    return [{"tag": "DR" if row.debit > 0 else "CR", "amount": naira(row.debit or row.credit), "note": alert_note(row)}
+            for row in rows.itertuples()]
+
+
 def wrapped(real, owner):
     spent, received = real[real.debit > 0], real[real.credit > 0]
         # Overlap on purpose: a transfer noted "shawarma" counts under Transfers and Food
@@ -104,6 +144,8 @@ def wrapped(real, owner):
         "interest_earned": naira(received[received.category == "Interest"].credit.sum()),
         "favourite_note": favourite_note(spent),
         "merchants": merchants(spent),
+        "brands": category_brands(spent),
+        "banks": sorted({account.split()[0] for account in real.account}),  # e.g. ["alat", "opay"]
         "personality": PERSONALITIES[fun_spending[0]] if fun_spending else "The Plug",
     }
 

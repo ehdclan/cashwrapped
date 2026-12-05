@@ -26,13 +26,13 @@ def find(pattern, text):
     return found
 
 
-def read_lines(path, password):
-    """Every text line in the PDF as (y, text). y keeps counting down across pages."""
+def read_lines(path, password, pages=None):
+    """Every text line in the PDF (or in its first `pages` pages) as (y, text). y keeps counting down across pages."""
     with pdfplumber.open(path, password=password) as pdf:
         if len(pdf.pages) > MAX_PAGES: # huge PDFs take minutes to read and would tie up the server
             raise ValueError(f"Sorry, we can't read statements longer than {MAX_PAGES} pages.")
         return [(n * 10_000 + line["top"], line["text"])
-                for n, page in enumerate(pdf.pages) for line in page.extract_text_lines()]
+                for n, page in enumerate(pdf.pages[:pages]) for line in page.extract_text_lines()]
 
 
 def group(lines, row_pattern):
@@ -102,9 +102,12 @@ def parse_alat(lines, text):
     return owner, df
 
 
-def parse_statement(path, password=None):
-    """Returns (owner's name, transactions with columns date, description, debit, credit, account)."""
-    lines = read_lines(path, password)
+def parse_statement(path, password=None, pages=None):
+    """Returns (owner's name, transactions with columns date, description, debit, credit, account).
+
+    pages: read only the first few pages, for a quick preview.
+    """
+    lines = read_lines(path, password, pages)
     text = "\n".join(t for _, t in lines)
     if "Trans. Time" in text:
         owner, df = parse_opay(lines, text)
