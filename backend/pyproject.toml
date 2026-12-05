@@ -3,6 +3,7 @@ name = "backend"
 version = "0.1.0"
 requires-python = ">=3.13"
 dependencies = [
+    "fastapi[standard]>=0.165.2",
     "pandas>=3.1.2",
     "pdfplumber>=0.11.11",
 ]
