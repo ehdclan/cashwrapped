@@ -14,6 +14,7 @@ OPAY_ROW = re.compile(
 ALAT_ROW = re.compile(rf"^[A-Z]\d+ (?P<desc>.*?) ?(?P<amount>{MONEY}) (?P<balance>{MONEY})$")
 # Column headers and summary lines, so they don't get glued onto descriptions
 JUNK = re.compile(r"Trans\. Time|Account Period:|Opening Balance|Closing Balance|^₦|Transaction Details|^(Reference|Number)$")
+MAX_PAGES = 300
 MAX_GAP = 25  # wrapped description lines sit within ~25pt of their transaction's main line
 
 
@@ -28,6 +29,8 @@ def find(pattern, text):
 def read_lines(path, password):
     """Every text line in the PDF as (y, text). y keeps counting down across pages."""
     with pdfplumber.open(path, password=password) as pdf:
+        if len(pdf.pages) > MAX_PAGES: # huge PDFs take minutes to read and would tie up the server
+            raise ValueError(f"Sorry, we can't read statements longer than {MAX_PAGES} pages.")
         return [(n * 10_000 + line["top"], line["text"])
                 for n, page in enumerate(pdf.pages) for line in page.extract_text_lines()]
 

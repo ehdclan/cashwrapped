@@ -136,16 +136,3 @@ if __name__ == "__main__":
     else:
         result = wrapped(real, statements[0][0])
     print(json.dumps(result, indent=2))
-
-if __name__ == "__main__":
-    # uv run wrapped.py samples/opay.pdf samples/alat.pdf
-    # uv run wrapped.py --person chinedu samples/opay.pdf samples/alat.pdf
-    paths = sys.argv[1:]
-    query = None
-    if paths[0] == "--person":
-        query, paths = paths[1], paths[2:]
-
-    statements = [parse_statement(path, getpass(f"Password for {path} (press Enter if none): ") or None)
-                  for path in paths]
-    real = combine(statements)
-    print(json.dumps(person(real, query) if query else wrapped(real, statements[0][0]), indent=2))

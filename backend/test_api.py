@@ -1,0 +1,41 @@
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+import api
+
+client = TestClient(api.app)
+SAMPLE = Path("samples/alat.pdf")  # your own statement; never committed, so this test only runs on your machine
+
+
+@pytest.fixture(autouse=True)
+def reset_rate_limit():
+    api.recent.clear()
+
+
+def upload(name, data):
+    return [("files", (name, data, "application/pdf"))]
+
+
+def test_rejects_files_that_are_not_pdfs():
+    response = client.post("/wrapped", files=upload("notes.pdf", b"hello"))
+    assert response.status_code == 422
+    assert "isn't a PDF" in response.json()["detail"]
+
+
+def test_rejects_too_many_files():
+    response = client.post("/wrapped", files=upload("a.pdf", b"%PDF-") * 6)
+    assert response.status_code == 400
+
+
+def test_rate_limit():
+    codes = [client.post("/wrapped", files=upload("a.pdf", b"x")).status_code for _ in range(api.RATE_LIMIT + 1)]
+    assert codes[-1] == 429 and 429 not in codes[:-1]
+
+
+@pytest.mark.skipif(not SAMPLE.exists(), reason="needs a real statement in samples/")
+def test_real_statement():
+    response = client.post("/wrapped", files=upload("alat.pdf", SAMPLE.read_bytes()))
+    assert response.status_code == 200
+    assert response.json()["wrapped"]["total_spent"] > 0
