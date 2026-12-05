@@ -221,3 +221,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+.pdf
+
+.venv/
+__pycache__/
+*.pdf
+backend/samples/
