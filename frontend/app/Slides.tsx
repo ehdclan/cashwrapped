@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { Balloons, confettiBurst, Notes } from "./effects";
 import { buzz, PARTY, TICK } from "./haptics";
+import SharePicker from "./share";
 import * as say from "./voice";
 import { compact, naira } from "./voice";
 
@@ -36,11 +37,12 @@ export type WrappedData = {
 // One entry of the "people" list our API sends back (only the fields the slides use)
 export type PersonStats = { name: string; sent: number };
 
-type Slide = {
+export type Slide = {
   colors: string;          // Tailwind background + text colour
   tag?: "DR" | "CR";       // debit or credit, like a bank alert
   alert: string;           // the small alert line at the top
   big: string;             // the one huge thing on the slide
+  firstName?: string;      // when `big` is someone's full name: their first name, for share images
   amount?: number;         // when set, the big number counts up from ₦0 to this
   guess?: string;          // when set, ask this first and reveal the slide after they pick
   options?: string[];      // names to pick from; without it, the choices are amounts near `amount`
@@ -57,7 +59,8 @@ const day = (iso: string, options: Intl.DateTimeFormatOptions) =>
 // Brand logos (used with permission, taken from each brand's own website) and slide colours they're readable on.
 // Chowdeck's and Konga's names are white, so they need a dark slide.
 const BRANDS: Record<string, { logo: string; colors: string }> = {
-  Chowdeck: { logo: "/brands/chowdeck.svg", colors: "bg-night text-paper" },
+  Chowdeck: { logo: "/brands/chowdeck.svg", colors: "bg-[#0c513f] text-paper" }, // Chowdeck's own green
+  "Bokku Mart": { logo: "/brands/bokku.png", colors: "bg-[#1746a2] text-paper" },
   Konga: { logo: "/brands/konga.png", colors: "bg-night text-paper" },
   Glovo: { logo: "/brands/glovo.svg", colors: "bg-paper text-ink" },
   Jumia: { logo: "/brands/jumia.png", colors: "bg-paper text-ink" },
@@ -87,7 +90,7 @@ export const ICONS: Record<string, string> = {
 };
 
 // Categories that always get the same colour
-const CATEGORY_COLORS: Record<string, string> = { "Airtime & data": "bg-marker text-ink" };
+const CATEGORY_COLORS: Record<string, string> = { "Airtime & data": "bg-paper text-ink" };
 
 // Spotlight slides take turns with these colours
 const TURNS = ["bg-night text-paper", "bg-debit text-paper", "bg-paper text-ink", "bg-credit text-paper", "bg-marker text-ink"];
@@ -194,6 +197,7 @@ export function buildSlides(w: WrappedData, people: PersonStats[], accounts: num
       tag: "DR",
       alert: `${naira(w.top_person_sent.amount, true)} · ${w.top_person_sent.times} transfers`,
       big: w.top_person_sent.name,
+      firstName: w.top_person_sent.name.split(" ")[0],
       guess: suspects.length > 1 ? "Who do you think got the most money from you?" : undefined,
       options: suspects,
       sub: say.topSent(w.top_person_sent.amount, w.top_person_sent.times),
@@ -203,6 +207,7 @@ export function buildSlides(w: WrappedData, people: PersonStats[], accounts: num
       tag: "CR",
       alert: `${naira(w.top_person_received.amount, true)} · ${w.top_person_received.times} transfers`,
       big: w.top_person_received.name,
+      firstName: w.top_person_received.name.split(" ")[0],
       sub: say.topReceived(w.top_person_received.amount, w.top_person_received.times),
       effect: "confetti",
     },
@@ -300,7 +305,7 @@ const popIn: Variants = {
   show: { scale: 1, rotate: 0, transition: { type: "spring", stiffness: 400, damping: 14 } },
 };
 
-function bigSize(text: string) {
+export function bigSize(text: string) {
   // Shrink the big text until its longest word fits on one line, so numbers and names never split.
   // cqw = % of the slide's width (works on phones and in the desktop frame alike).
   const longest = Math.max(...text.split(" ").map((word) => word.length));
@@ -387,8 +392,27 @@ function Reveal({ slide, picked, n }: { slide: Slide; picked?: Pick; n: number }
   );
 }
 
+/** The POS receipt's contents (the finale prints it out; share images show it as is). */
+export function Receipt({ rows }: { rows: [string, string][] }) {
+  return (
+    <>
+      <p className="text-center font-semibold tracking-[0.3em]">CASHWRAPPED</p>
+      <p className="text-center opacity-60">{rows.find(([label]) => label === "Transactions")?.[1]} transactions</p>
+      <div className="my-2 border-t border-dashed border-ink/40" />
+      {rows.map(([label, value]) => (
+        <div key={label} className="flex justify-between gap-4 py-0.5">
+          <span className="uppercase opacity-70">{label}</span>
+          <span className="truncate font-semibold">{value}</span>
+        </div>
+      ))}
+      <div className="my-2 border-t border-dashed border-ink/40" />
+      <p className="text-center font-semibold">*** APPROVED ***</p>
+    </>
+  );
+}
+
 /** The last slide: a drumroll, the personality slams in, then a receipt of your whole year. */
-function Finale({ slide, onRestart }: { slide: Slide; onRestart: () => void }) {
+function Finale({ slide, onRestart, onShare }: { slide: Slide; onRestart: () => void; onShare: () => void }) {
   const [revealed, setRevealed] = useState(false);
 
   useEffect(() => {
@@ -444,29 +468,30 @@ function Finale({ slide, onRestart }: { slide: Slide; onRestart: () => void }) {
         transition={{ delay: 0.8, duration: 1.4, ease: "easeOut" }}
         className="torn relative z-10 mt-6 w-full max-w-md rotate-1 bg-paper px-5 pt-4 font-mono text-xs text-ink shadow-2xl"
       >
-        <p className="text-center font-semibold tracking-[0.3em]">CASHWRAPPED</p>
-        <p className="text-center opacity-60">{slide.receipt?.find(([label]) => label === "Transactions")?.[1]} transactions</p>
-        <div className="my-2 border-t border-dashed border-ink/40" />
-        {slide.receipt?.map(([label, value]) => (
-          <div key={label} className="flex justify-between gap-4 py-0.5">
-            <span className="uppercase opacity-70">{label}</span>
-            <span className="truncate font-semibold">{value}</span>
-          </div>
-        ))}
-        <div className="my-2 border-t border-dashed border-ink/40" />
-        <p className="text-center font-semibold">*** APPROVED ***</p>
+        <Receipt rows={slide.receipt!} />
       </motion.div>
 
-      <motion.button
+      <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ delay: 2.4 }}
-        whileTap={{ scale: 0.95 }}
-        onClick={onRestart}
-        className="relative z-10 mt-6 mb-2 w-full max-w-md rounded-full bg-paper py-3 font-semibold text-ink focus-visible:outline-4 focus-visible:outline-marker"
+        className="relative z-10 mt-6 mb-2 grid w-full max-w-md gap-3"
       >
-        Make another Wrapped
-      </motion.button>
+        <motion.button
+          whileTap={{ scale: 0.95 }}
+          onClick={onShare}
+          className="rounded-full bg-marker py-3 font-semibold text-ink focus-visible:outline-4 focus-visible:outline-paper"
+        >
+          Share your slides
+        </motion.button>
+        <motion.button
+          whileTap={{ scale: 0.95 }}
+          onClick={onRestart}
+          className="rounded-full bg-paper py-3 font-semibold text-ink focus-visible:outline-4 focus-visible:outline-marker"
+        >
+          Make another Wrapped
+        </motion.button>
+      </motion.div>
     </div>
   );
 }
@@ -477,9 +502,10 @@ type FrameProps = {
   picked?: Pick;
   onPick: (choice: Pick) => void;
   onRestart: () => void;
+  onShare: () => void;
 };
 
-function SlideFrame({ slide, n, picked, onPick, onRestart }: FrameProps) {
+function SlideFrame({ slide, n, picked, onPick, onRestart, onShare }: FrameProps) {
   const asking = !!slide.guess && picked === undefined;
   const effect = asking ? undefined : slide.effect;
 
@@ -495,7 +521,7 @@ function SlideFrame({ slide, n, picked, onPick, onRestart }: FrameProps) {
       {/* The colour fills the screen; the words stay a readable width in the middle */}
       <div className="@container relative z-10 mx-auto flex w-full max-w-3xl flex-1 flex-col">
         {slide.receipt ? (
-          <Finale slide={slide} onRestart={onRestart} />
+          <Finale slide={slide} onRestart={onRestart} onShare={onShare} />
         ) : asking ? (
           <Question slide={slide} onPick={onPick} />
         ) : (
@@ -508,7 +534,8 @@ function SlideFrame({ slide, n, picked, onPick, onRestart }: FrameProps) {
 
 // Slides push in from the side you're heading towards
 const pages: Variants = {
-  enter: (direction: number) => ({ x: direction >= 0 ? "100%" : "-100%" }),
+  // direction 0 = the very first slide: it fades in (its balloons and text animate in too)
+  enter: (direction: number) => (direction === 0 ? { opacity: 0 } : { x: direction > 0 ? "100%" : "-100%" }),
   center: { x: 0, scale: 1, opacity: 1 },
   exit: (direction: number) => ({ x: direction >= 0 ? "-25%" : "25%", scale: 0.9, opacity: 0 }),
 };
@@ -519,6 +546,7 @@ export default function Slides({ data, people, accounts, onRestart }: SlidesProp
   const slides = buildSlides(data, people, accounts);
   const [[index, direction], setPage] = useState([0, 0]);
   const [guesses, setGuesses] = useState<Record<number, Pick>>({}); // slide number -> what they picked
+  const [sharing, setSharing] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
   const lastSwipe = useRef(0); // a swipe also ends with the finger lifting: don't count that as a tap too
   const last = slides.length - 1;
@@ -540,6 +568,7 @@ export default function Slides({ data, people, accounts, onRestart }: SlidesProp
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (sharing) return; // the share picker is open on top
       if (event.key === "ArrowRight" || event.key === " ") go(1);
       if (event.key === "ArrowLeft") go(-1);
     };
@@ -554,7 +583,7 @@ export default function Slides({ data, people, accounts, onRestart }: SlidesProp
         className="relative h-full w-full overflow-hidden"
         aria-live="polite"
       >
-        <AnimatePresence initial={false} custom={direction}>
+        <AnimatePresence custom={direction}>
           <motion.div
             key={index}
             custom={direction}
@@ -579,7 +608,7 @@ export default function Slides({ data, people, accounts, onRestart }: SlidesProp
               go(info.point.x - box.left < box.width / 3 ? -1 : 1);
             }}
           >
-            <SlideFrame slide={slides[index]} n={slides.slice(0, index).filter((s) => s.guess).length} picked={guesses[index]} onPick={pick} onRestart={onRestart} />
+            <SlideFrame slide={slides[index]} n={slides.slice(0, index).filter((s) => s.guess).length} picked={guesses[index]} onPick={pick} onRestart={onRestart} onShare={() => setSharing(true)} />
           </motion.div>
         </AnimatePresence>
 
@@ -609,6 +638,7 @@ export default function Slides({ data, people, accounts, onRestart }: SlidesProp
           Next slide
         </button>
       </div>
+      {sharing && <SharePicker slides={slides} onClose={() => setSharing(false)} />}
     </div>
   );
 }

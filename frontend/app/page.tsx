@@ -87,11 +87,11 @@ function Phone() {
       initial={{ y: 40, opacity: 0, rotate: 6 }}
       animate={{ y: 0, opacity: 1, rotate: 3 }}
       transition={{ type: "spring", stiffness: 120, damping: 16, delay: 0.3 }}
-      className="w-full max-w-sm rounded-[2.75rem] border-8 border-ink bg-night p-5 pt-8 text-paper shadow-2xl"
+      className="flex aspect-[9/19.5] w-72 flex-col rounded-[2.75rem] border-8 border-ink bg-night p-4 pt-8 text-paper shadow-2xl"
       aria-hidden
     >
       {/* The Dynamic Island, with its camera */}
-      <div className="mx-auto -mt-4 mb-4 flex h-7 w-28 items-center justify-end rounded-full bg-ink px-2.5">
+      <div className="mx-auto -mt-4 mb-4 flex h-7 w-24 items-center justify-end rounded-full bg-ink px-2.5">
         <span className="size-2.5 rounded-full bg-[#1c2433] ring-1 ring-white/10" />
       </div>
       <p className="text-center text-sm opacity-80">Thursday, 31 December</p>
@@ -99,6 +99,8 @@ function Phone() {
       <div className="mt-6">
         <AlertStack />
       </div>
+      {/* The home bar */}
+      <div className="mx-auto mt-auto h-1 w-24 rounded-full bg-paper/60" />
     </motion.div>
   );
 }
