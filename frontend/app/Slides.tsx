@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { AnimatePresence, motion, type Variants } from "motion/react";
+import Image from "next/image";
+import { useEffect, useRef, useState } from "react";
+
+import { Balloons, confettiBurst, Notes } from "./effects";
+import { buzz, PARTY, TICK } from "./haptics";
+import * as say from "./voice";
+import { compact, naira } from "./voice";
 
 type Person = { name: string; amount: number; times: number } | null;
 
@@ -20,49 +27,96 @@ export type WrappedData = {
   bank_charges: number;
   interest_earned: number;
   favourite_note: { word: string; times: number } | null;
+  merchants: Record<string, { amount: number; times: number }>;
   personality: string;
 };
 
-type Slide = {
-  colors: string;     // Tailwind background + text colour
-  tag?: "DR" | "CR";  // debit or credit, like a bank alert
-  alert: string;      // the small alert line at the top
-  big: string;        // the one huge thing on the slide
-  sub?: React.ReactNode;
-};
+// One entry of the "people" list our API sends back (only the fields the slides use)
+export type PersonStats = { name: string; sent: number };
 
-const naira = (amount: number, kobo = false) =>
-  "₦" + amount.toLocaleString("en-NG", { minimumFractionDigits: kobo ? 2 : 0, maximumFractionDigits: kobo ? 2 : 0 });
+type Slide = {
+  colors: string;          // Tailwind background + text colour
+  tag?: "DR" | "CR";       // debit or credit, like a bank alert
+  alert: string;           // the small alert line at the top
+  big: string;             // the one huge thing on the slide
+  amount?: number;         // when set, the big number counts up from ₦0 to this
+  guess?: string;          // when set, ask this first and reveal the slide after they pick
+  options?: string[];      // names to pick from; without it, the choices are amounts near `amount`
+  sub?: React.ReactNode;
+  effect?: "confetti" | "balloons" | "money-out" | "money-in";
+  receipt?: [string, string][]; // only on the final slide
+  logo?: string;           // a brand's logo, shown above the alert line
+};
 
 const day = (iso: string, options: Intl.DateTimeFormatOptions) =>
   new Date(`${iso}T00:00`).toLocaleDateString("en-GB", options);
 
-export function buildSlides(w: WrappedData): Slide[] {
+// Brand logos (used with permission, taken from each brand's own website) and slide colours they're readable on.
+// Chowdeck's and Konga's names are white, so they need a dark slide.
+const BRANDS: Record<string, { logo: string; colors: string }> = {
+  Chowdeck: { logo: "/brands/chowdeck.svg", colors: "bg-night text-paper" },
+  Konga: { logo: "/brands/konga.png", colors: "bg-night text-paper" },
+  Glovo: { logo: "/brands/glovo.svg", colors: "bg-paper text-ink" },
+  Jumia: { logo: "/brands/jumia.png", colors: "bg-paper text-ink" },
+  "Spar Market": { logo: "/brands/spar.png", colors: "bg-paper text-ink" },
+  "Domino's": { logo: "/brands/dominos.png", colors: "bg-night text-paper" },
+  KFC: { logo: "/brands/kfc.svg", colors: "bg-paper text-ink" },
+};
+
+// Spotlight slides take turns with these colours
+const TURNS = ["bg-night text-paper", "bg-debit text-paper", "bg-paper text-ink", "bg-credit text-paper", "bg-marker text-ink"];
+
+export function buildSlides(w: WrappedData, people: PersonStats[], accounts: number): Slide[] {
   const period = `${day(w.from, { day: "numeric", month: "short" })} – ${day(w.to, { day: "numeric", month: "short", year: "numeric" })}`;
-  const kept = w.total_received - w.total_spent;
   const categories = Object.entries(w.spending_by_category).slice(0, 6);
   const biggest = categories[0]?.[1] ?? 1;
+  const food = w.spending_by_category["Food"];
+  const month = w.biggest_month.month.split(" ")[0];
+  const topCategory = categories.find(([name]) => name !== "Transfers")?.[0];
+
+  // Chowdeck, Bokku Mart, then betting, electricity, airtime... whichever show up
+  const spotlights: [string, number, string][] = [
+    ...Object.entries(w.merchants).map(([name, { amount, times }]): [string, number, string] =>
+      [name, amount, say.MERCHANT_LINES[name]?.(times) ?? `went to ${name}.`]),
+    ...Object.entries(say.SPOTLIGHTS)
+      .filter(([name]) => w.spending_by_category[name] > 0)
+      .slice(0, 6) // a story that runs too long loses people; SPOTLIGHTS is in priority order
+      .map(([name, line]): [string, number, string] => [name, w.spending_by_category[name], line(w.spending_by_category[name])]),
+  ];
+
+  // Guess who: the real answer and the next people you sent the most to, in alphabetical order
+  const top = w.top_person_sent?.name;
+  const suspects = [top, ...people.filter((p) => p.sent > 0 && p.name !== top).sort((a, b) => b.sent - a.sent).map((p) => p.name)]
+    .filter((name): name is string => !!name)
+    .slice(0, 4)
+    .sort();
 
   const slides: (Slide | false)[] = [
     {
       colors: "bg-night text-paper",
       alert: `CashWrapped · ${period}`,
       big: `${w.name},`,
-      sub: "here's your year in money. Tap to keep going.",
+      sub: say.intro,
+      effect: "balloons",
     },
     {
       colors: "bg-debit text-paper",
       tag: "DR",
       alert: `${naira(w.total_spent, true)} · ${w.transactions.toLocaleString()} transactions`,
       big: naira(w.total_spent),
-      sub: "left your accounts.",
+      amount: w.total_spent,
+      guess: w.total_spent > 0 ? `How much do you think left your ${say.accountWord(accounts)} this year?` : undefined,
+      sub: say.spent(w.total_spent, accounts),
+      effect: "money-out",
     },
     {
       colors: "bg-credit text-paper",
       tag: "CR",
       alert: naira(w.total_received, true),
       big: naira(w.total_received),
-      sub: kept >= 0 ? `came in. You kept ${naira(kept)} more than you spent.` : `came in. You spent ${naira(-kept)} more than that.`,
+      amount: w.total_received,
+      sub: say.received(w.total_received - w.total_spent),
+      effect: "money-in",
     },
     {
       colors: "bg-paper text-ink",
@@ -70,112 +124,375 @@ export function buildSlides(w: WrappedData): Slide[] {
       alert: "By category",
       big: "Where it went",
       sub: (
-        <>
-          <ul className="mt-2 space-y-3">
-            {categories.map(([name, amount]) => (
-              <li key={name}>
-                <div className="flex justify-between font-mono text-sm">
-                  <span>{name}</span>
-                  <span>{naira(amount)}</span>
-                </div>
-                <div className="mt-1 h-2 bg-ink/10">
-                  <div className="h-full bg-debit" style={{ width: `${(amount / biggest) * 100}%` }} />
-                </div>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-4 text-xs opacity-60">A transfer with a note like “food” counts in Transfers and in Food.</p>
-        </>
+        <ul className="mt-2 space-y-3">
+          {categories.map(([name, amount], i) => (
+            <li key={name}>
+              <div className="flex justify-between font-mono text-sm">
+                <span>{name}</span>
+                <span>{naira(amount)}</span>
+              </div>
+              <div className="mt-1 h-2 bg-ink/10">
+                <motion.div
+                  className="h-full bg-debit"
+                  initial={{ width: 0 }}
+                  animate={{ width: `${(amount / biggest) * 100}%` }}
+                  transition={{ delay: 0.5 + i * 0.1, type: "spring", stiffness: 120, damping: 20 }}
+                />
+              </div>
+            </li>
+          ))}
+        </ul>
       ),
     },
+    !!food && {
+      colors: "bg-marker text-ink",
+      tag: "DR",
+      alert: `${naira(food, true)} · food`,
+      big: naira(food),
+      amount: food,
+      guess: "How much do you think you spent on food?",
+      sub: say.food(food),
+    },
+    ...spotlights.map(([name, amount, line], i): Slide => ({
+      colors: BRANDS[name]?.colors ?? TURNS[i % TURNS.length],
+      logo: BRANDS[name]?.logo,
+      tag: "DR",
+      alert: `${naira(amount, true)} · ${name}`,
+      big: naira(amount),
+      amount,
+      sub: line,
+    })),
     !!w.top_person_sent && {
       colors: "bg-night text-paper",
       tag: "DR",
       alert: `${naira(w.top_person_sent.amount, true)} · ${w.top_person_sent.times} transfers`,
       big: w.top_person_sent.name,
-      sub: `got the most money from you: ${naira(w.top_person_sent.amount)}.`,
+      guess: suspects.length > 1 ? "Who do you think got the most money from you?" : undefined,
+      options: suspects,
+      sub: say.topSent(w.top_person_sent.amount, w.top_person_sent.times),
     },
     !!w.top_person_received && {
       colors: "bg-credit text-paper",
       tag: "CR",
       alert: `${naira(w.top_person_received.amount, true)} · ${w.top_person_received.times} transfers`,
       big: w.top_person_received.name,
-      sub: `sent you the most money: ${naira(w.top_person_received.amount)}.`,
+      sub: say.topReceived(w.top_person_received.amount, w.top_person_received.times),
+      effect: "confetti",
     },
     {
       colors: "bg-marker text-ink",
       tag: "DR",
       alert: `${naira(w.biggest_day.amount, true)} · biggest day`,
       big: day(w.biggest_day.date, { weekday: "short", day: "numeric", month: "short" }),
-      sub: `You spent ${naira(w.biggest_day.amount)} in one day.`,
+      sub: say.biggestDay(w.biggest_day.amount),
+      effect: "money-out",
     },
     {
       colors: "bg-debit text-paper",
       tag: "DR",
       alert: `${naira(w.biggest_month.amount, true)} · ${w.biggest_month.month}`,
-      big: w.biggest_month.month.split(" ")[0],
-      sub: `was your most expensive month: ${naira(w.biggest_month.amount)}.`,
+      big: month,
+      sub: say.biggestMonth(month, w.biggest_month.amount),
     },
     {
       colors: "bg-paper text-ink",
       tag: "DR",
       alert: `${naira(w.bank_charges, true)} · bank charges`,
       big: naira(w.bank_charges),
-      sub: `went to stamp duty, VAT, SMS alerts and transfer fees.${
-        w.interest_earned > 0 ? ` Your savings earned ${naira(w.interest_earned)} back in interest.` : ""
-      }`,
+      amount: w.bank_charges,
+      guess: w.bank_charges > 0 ? `How much do you think your ${accounts === 1 ? "bank" : "banks"} charged you?` : undefined,
+      sub: say.charges(w.bank_charges, w.interest_earned, accounts),
+      effect: w.interest_earned > w.bank_charges ? "confetti" : undefined,
     },
     !!w.favourite_note && {
       colors: "bg-marker text-ink",
       alert: "Your transfer notes",
       big: `“${w.favourite_note.word}”`,
-      sub: `You typed it ${w.favourite_note.times} times.`,
+      sub: say.note(w.favourite_note.word, w.favourite_note.times),
     },
     {
       colors: "bg-night text-paper",
       alert: "Your money personality",
       big: w.personality,
-      sub: "That's your year. Screenshot it before you go.",
+      sub: say.tagline(w.personality),
+      receipt: [
+        ["Money out", naira(w.total_spent)],
+        ["Money in", naira(w.total_received)],
+        ["Transactions", w.transactions.toLocaleString()],
+        ...(topCategory ? [["Top category", topCategory] as [string, string]] : []),
+        ["Biggest day", day(w.biggest_day.date, { day: "numeric", month: "short" })],
+        ...(w.top_person_sent ? [["Top person", w.top_person_sent.name.split(" ")[0]] as [string, string]] : []),
+        ...(w.favourite_note ? [["Fave note", `“${w.favourite_note.word}”`] as [string, string]] : []),
+        ["Bank charges", naira(w.bank_charges)],
+      ],
     },
   ];
   return slides.filter((slide): slide is Slide => !!slide);
 }
 
-export function SlideFrame({ slide, index, total }: { slide: Slide; index: number; total: number }) {
-  // Shrink the big text until its longest word fits on one line, so numbers and names never split.
-  // cqw = % of this slide's width (works on phones and in the desktop frame alike).
-  const longest = Math.max(...slide.big.split(" ").map((word) => word.length));
-  const fontSize = `min(7.5rem, ${Math.min(18, 170 / longest)}cqw)`;
+const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** Counts up from ₦0, fast then settling, like a balance updating. */
+function CountUp({ to }: { to: number }) {
+  const [value, setValue] = useState(() => (reducedMotion() ? to : 0));
+
+  useEffect(() => {
+    if (reducedMotion()) return;
+    const start = performance.now();
+    let frame = requestAnimationFrame(function tick(now) {
+      const progress = Math.min((now - start) / 1400, 1);
+      setValue(to * (1 - (1 - progress) ** 3));
+      if (progress < 1) frame = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [to]);
 
   return (
-    <section className={`@container relative flex h-full w-full flex-col overflow-hidden px-6 pt-5 pb-10 ${slide.colors}`}>
-      {/* Progress, like stories */}
-      <div className="flex gap-1">
-        {Array.from({ length: total }, (_, i) => (
-          <span key={i} className={`h-1 flex-1 rounded-full bg-current ${i <= index ? "opacity-90" : "opacity-20"}`} />
-        ))}
-      </div>
+    <>
+      <span aria-hidden>{naira(value)}</span>
+      <span className="sr-only">{naira(to)}</span>
+    </>
+  );
+}
 
-      {/* key={index} restarts the rise animation on every slide */}
-      <div key={index} className="flex flex-1 flex-col justify-center">
-        <p className="rise flex items-center gap-2 font-mono text-xs tracking-wide uppercase">
-          {slide.tag && <span className="border border-current px-1 font-semibold">{slide.tag}</span>}
-          <span className="opacity-80">{slide.alert}</span>
-        </p>
-        <h2 className="rise rise-2 mt-4 font-display leading-[0.85] uppercase" style={{ fontSize }}>
-          {slide.big}
-        </h2>
-        {slide.sub && <div className="rise rise-3 mt-5 text-lg leading-snug">{slide.sub}</div>}
+// Each slide's lines arrive one after another: the alert drops in, the big text rises, the rest follows
+const lines: Variants = { show: { transition: { staggerChildren: 0.15, delayChildren: 0.2 } } };
+const dropIn: Variants = {
+  hidden: { y: -40, opacity: 0 },
+  show: { y: 0, opacity: 1, transition: { type: "spring", stiffness: 500, damping: 22 } },
+};
+const riseIn: Variants = {
+  hidden: { y: 50, opacity: 0, scale: 0.95 },
+  show: { y: 0, opacity: 1, scale: 1, transition: { type: "spring", stiffness: 260, damping: 20 } },
+};
+
+function bigSize(text: string) {
+  // Shrink the big text until its longest word fits on one line, so numbers and names never split.
+  // cqw = % of the slide's width (works on phones and in the desktop frame alike).
+  const longest = Math.max(...text.split(" ").map((word) => word.length));
+  return `min(11rem, ${Math.min(18, 170 / longest)}cqw)`;
+}
+
+type Pick = number | string; // an amount, or a person's name
+
+function Question({ slide, onPick }: { slide: Slide; onPick: (choice: Pick) => void }) {
+  return (
+    <motion.div variants={lines} initial="hidden" animate="show" className="flex flex-1 flex-col justify-center">
+      <motion.p variants={dropIn} className="font-mono text-xs tracking-wide uppercase opacity-80">
+        Quick guess
+      </motion.p>
+      <motion.h2 variants={riseIn} className="mt-3 font-display text-[clamp(2.5rem,11cqw,5rem)] leading-[0.9] uppercase">
+        {slide.guess}
+      </motion.h2>
+      <motion.div variants={lines} className={`mt-6 grid max-w-2xl gap-3 ${slide.options ? "grid-cols-1" : "grid-cols-2"}`}>
+        {(slide.options ?? say.choices(slide.amount!)).map((choice) => (
+          <motion.button
+            key={choice}
+            variants={riseIn}
+            whileHover={{ scale: 1.04 }}
+            whileTap={{ scale: 0.92 }}
+            onClick={() => onPick(choice)}
+            className="rounded-full border-2 border-current px-4 py-3 font-mono text-lg font-semibold focus-visible:outline-4 focus-visible:outline-offset-2"
+          >
+            {typeof choice === "number" ? compact(choice) : choice}
+          </motion.button>
+        ))}
+      </motion.div>
+    </motion.div>
+  );
+}
+
+function Reveal({ slide, picked, n }: { slide: Slide; picked?: Pick; n: number }) {
+  const underestimated = typeof picked === "number" && picked < slide.amount! && picked !== say.roughly(slide.amount!);
+  const result =
+    picked === undefined ? null
+    : typeof picked === "string" ? say.personResult(picked, slide.big, n)
+    : say.guessResult(picked, slide.amount!, n);
+  return (
+    <motion.div variants={lines} initial="hidden" animate="show" className="flex flex-1 flex-col justify-center">
+      {slide.logo && (
+        <motion.div variants={dropIn} className="mb-6">
+          {/* alt is empty: the alert line below already names the brand. width/height only give the file's shape; the
+              class sets the size. unoptimized: Next can't resize SVGs. */}
+          <Image src={slide.logo} alt="" width={300} height={80} unoptimized className="h-12 w-auto md:h-16" />
+        </motion.div>
+      )}
+      <motion.p variants={dropIn} className="flex items-center gap-2 font-mono text-xs tracking-wide uppercase">
+        {slide.tag && <span className="border border-current px-1 font-semibold">{slide.tag}</span>}
+        <span className="opacity-80">{slide.alert}</span>
+      </motion.p>
+      <motion.h2
+        variants={riseIn}
+        className="mt-4 font-display leading-[0.85] uppercase tabular-nums"
+        style={{ fontSize: bigSize(slide.big) }}
+      >
+        {/* Reality hit harder than the guess: the number shakes once it lands */}
+        <motion.span
+          className="inline-block"
+          animate={underestimated ? { x: [0, -12, 12, -8, 8, -4, 0] } : {}}
+          transition={{ delay: 1.6, duration: 0.5 }}
+        >
+          {slide.amount !== undefined ? <CountUp to={slide.amount} /> : slide.big}
+        </motion.span>
+      </motion.h2>
+      <motion.div variants={riseIn} className="mt-5 max-w-2xl text-lg leading-snug md:text-2xl">
+        {slide.sub}
+        {result && <p className="mt-3 font-semibold">{result}</p>}
+      </motion.div>
+    </motion.div>
+  );
+}
+
+/** The last slide: a drumroll, the personality slams in, then a receipt of your whole year. */
+function Finale({ slide, onRestart }: { slide: Slide; onRestart: () => void }) {
+  const [revealed, setRevealed] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setRevealed(true);
+      confettiBurst();
+      buzz(PARTY); // Android only: iPhones don't allow it without a fresh tap
+    }, 1800);
+    return () => clearTimeout(timer);
+  }, []);
+
+  if (!revealed) {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center text-center">
+        <p className="font-mono text-sm tracking-wide uppercase">Your money personality is…</p>
+        <div className="mt-6 flex gap-3" aria-hidden>
+          {[0, 1, 2].map((i) => (
+            <motion.span
+              key={i}
+              className="size-4 rounded-full bg-marker"
+              animate={{ y: [0, -16, 0] }}
+              transition={{ repeat: Infinity, duration: 0.6, delay: i * 0.15 }}
+            />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative flex flex-1 flex-col overflow-y-auto pt-6">
+      <Balloons />
+      <motion.p initial={{ opacity: 0 }} animate={{ opacity: 0.8 }} className="font-mono text-xs tracking-wide uppercase">
+        {slide.alert}
+      </motion.p>
+      <motion.h2
+        initial={{ scale: 3, opacity: 0, rotate: -6 }}
+        animate={{ scale: 1, opacity: 1, rotate: -2 }}
+        transition={{ type: "spring", stiffness: 300, damping: 15 }}
+        className="relative z-10 mt-2 font-display leading-[0.85] text-marker uppercase"
+        style={{ fontSize: bigSize(slide.big) }}
+      >
+        {slide.big}
+      </motion.h2>
+      <motion.p initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4 }} className="relative z-10 mt-3 text-lg md:text-2xl">
+        {slide.sub}
+      </motion.p>
+
+      {/* The receipt prints out from the top, like a POS machine */}
+      <motion.div
+        initial={{ clipPath: "inset(0 0 100% 0)" }}
+        animate={{ clipPath: "inset(0 0 0% 0)" }}
+        transition={{ delay: 0.8, duration: 1.4, ease: "easeOut" }}
+        className="torn relative z-10 mt-6 w-full max-w-md rotate-1 bg-paper px-5 pt-4 font-mono text-xs text-ink shadow-2xl"
+      >
+        <p className="text-center font-semibold tracking-[0.3em]">CASHWRAPPED</p>
+        <p className="text-center opacity-60">{slide.receipt?.find(([label]) => label === "Transactions")?.[1]} transactions</p>
+        <div className="my-2 border-t border-dashed border-ink/40" />
+        {slide.receipt?.map(([label, value]) => (
+          <div key={label} className="flex justify-between gap-4 py-0.5">
+            <span className="uppercase opacity-70">{label}</span>
+            <span className="truncate font-semibold">{value}</span>
+          </div>
+        ))}
+        <div className="my-2 border-t border-dashed border-ink/40" />
+        <p className="text-center font-semibold">*** APPROVED ***</p>
+      </motion.div>
+
+      <motion.button
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ delay: 2.4 }}
+        whileTap={{ scale: 0.95 }}
+        onClick={onRestart}
+        className="relative z-10 mt-6 mb-2 w-full max-w-md rounded-full bg-paper py-3 font-semibold text-ink focus-visible:outline-4 focus-visible:outline-marker"
+      >
+        Make another Wrapped
+      </motion.button>
+    </div>
+  );
+}
+
+type FrameProps = {
+  slide: Slide;
+  n: number; // which guess this is (0 = the first), so each one gets a different reaction
+  picked?: Pick;
+  onPick: (choice: Pick) => void;
+  onRestart: () => void;
+};
+
+function SlideFrame({ slide, n, picked, onPick, onRestart }: FrameProps) {
+  const asking = !!slide.guess && picked === undefined;
+  const effect = asking ? undefined : slide.effect;
+
+  useEffect(() => {
+    if (effect === "confetti") confettiBurst();
+  }, [effect]);
+
+  return (
+    <section className={`relative flex h-full w-full flex-col overflow-hidden px-6 pt-12 pb-10 sm:px-12 ${slide.colors}`}>
+      {effect === "balloons" && <Balloons />}
+      {effect === "money-out" && <Notes direction="out" />}
+      {effect === "money-in" && <Notes direction="in" />}
+      {/* The colour fills the screen; the words stay a readable width in the middle */}
+      <div className="@container relative z-10 mx-auto flex w-full max-w-3xl flex-1 flex-col">
+        {slide.receipt ? (
+          <Finale slide={slide} onRestart={onRestart} />
+        ) : asking ? (
+          <Question slide={slide} onPick={onPick} />
+        ) : (
+          <Reveal slide={slide} picked={picked} n={n} />
+        )}
       </div>
     </section>
   );
 }
 
-export default function Slides({ data, onRestart }: { data: WrappedData; onRestart: () => void }) {
-  const slides = buildSlides(data);
-  const [index, setIndex] = useState(0);
+// Slides push in from the side you're heading towards
+const pages: Variants = {
+  enter: (direction: number) => ({ x: direction >= 0 ? "100%" : "-100%" }),
+  center: { x: 0, scale: 1, opacity: 1 },
+  exit: (direction: number) => ({ x: direction >= 0 ? "-25%" : "25%", scale: 0.9, opacity: 0 }),
+};
+
+type SlidesProps = { data: WrappedData; people: PersonStats[]; accounts: number; onRestart: () => void };
+
+export default function Slides({ data, people, accounts, onRestart }: SlidesProps) {
+  const slides = buildSlides(data, people, accounts);
+  const [[index, direction], setPage] = useState([0, 0]);
+  const [guesses, setGuesses] = useState<Record<number, Pick>>({}); // slide number -> what they picked
+  const frame = useRef<HTMLDivElement>(null);
+  const lastSwipe = useRef(0); // a swipe also ends with the finger lifting: don't count that as a tap too
   const last = slides.length - 1;
-  const go = (step: number) => setIndex((i) => Math.min(Math.max(i + step, 0), last));
+
+  const go = (step: number) => {
+    const next = Math.min(Math.max(index + step, 0), last);
+    if (next === index) return;
+    setPage([next, step]);
+    buzz(slides[next].effect === "confetti" && !slides[next].guess ? PARTY : TICK);
+  };
+
+  const pick = (choice: Pick) => {
+    const slide = slides[index];
+    const right = choice === (typeof choice === "string" ? slide.big : say.roughly(slide.amount!));
+    setGuesses({ ...guesses, [index]: choice });
+    if (right) confettiBurst();
+    buzz(right || slide.effect === "confetti" ? PARTY : [20, 40, 20]);
+  };
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -187,20 +504,66 @@ export default function Slides({ data, onRestart }: { data: WrappedData; onResta
   });
 
   return (
-    <div className="fixed inset-0 grid place-items-center bg-ink">
-      <div className="relative h-full w-full sm:h-[92dvh] sm:max-w-[440px] sm:overflow-hidden sm:rounded-3xl" aria-live="polite">
-        <SlideFrame slide={slides[index]} index={index} total={slides.length} />
-        {/* Tap the left third to go back, anywhere else to go forward */}
-        <button aria-label="Previous slide" className="absolute inset-y-0 left-0 w-1/3" onClick={() => go(-1)} />
-        <button aria-label="Next slide" className="absolute inset-y-0 right-0 w-2/3" onClick={() => go(1)} />
-        {index === last && (
-          <button
-            onClick={onRestart}
-            className="absolute right-6 bottom-8 left-6 rounded-full bg-paper py-3 font-semibold text-ink focus-visible:outline-4 focus-visible:outline-marker"
+    <div className="fixed inset-0 bg-ink">
+      <div
+        ref={frame}
+        className="relative h-full w-full overflow-hidden"
+        aria-live="polite"
+      >
+        <AnimatePresence initial={false} custom={direction}>
+          <motion.div
+            key={index}
+            custom={direction}
+            variants={pages}
+            initial="enter"
+            animate="center"
+            exit="exit"
+            transition={{ type: "spring", stiffness: 260, damping: 30 }}
+            className="absolute inset-0 touch-pan-y"
+            drag="x"
+            dragConstraints={{ left: 0, right: 0 }}
+            dragElastic={0.35}
+            onDragEnd={(_, info) => {
+              lastSwipe.current = Date.now();
+              if (info.offset.x < -80) go(1);
+              else if (info.offset.x > 80) go(-1);
+            }}
+            onTap={(event, info) => {
+              // Taps on buttons (guesses, restart) are theirs; anywhere else: left third goes back, the rest forward
+              if (Date.now() - lastSwipe.current < 300 || (event.target as HTMLElement).closest("button")) return;
+              const box = frame.current!.getBoundingClientRect();
+              go(info.point.x - box.left < box.width / 3 ? -1 : 1);
+            }}
           >
-            Make another Wrapped
-          </button>
-        )}
+            <SlideFrame slide={slides[index]} n={slides.slice(0, index).filter((s) => s.guess).length} picked={guesses[index]} onPick={pick} onRestart={onRestart} />
+          </motion.div>
+        </AnimatePresence>
+
+        {/* Progress, like stories */}
+        <div
+          className={`pointer-events-none absolute inset-x-6 top-5 z-20 sm:inset-x-12 flex gap-1 ${
+            slides[index].colors.includes("text-ink") ? "text-ink" : "text-paper"
+          }`}
+        >
+          {slides.map((_, i) => (
+            <span key={i} className="h-1 flex-1 overflow-hidden rounded-full bg-current/25">
+              <motion.span
+                className="block h-full bg-current"
+                initial={false}
+                animate={{ width: i <= index ? "100%" : "0%" }}
+                transition={{ duration: 0.4 }}
+              />
+            </span>
+          ))}
+        </div>
+
+        {/* For keyboards and screen readers (visible when focused) */}
+        <button onClick={() => go(-1)} className="sr-only z-30 focus:not-sr-only focus:absolute focus:bottom-3 focus:left-3 focus:rounded focus:bg-paper focus:p-2 focus:text-ink">
+          Previous slide
+        </button>
+        <button onClick={() => go(1)} className="sr-only z-30 focus:not-sr-only focus:absolute focus:right-3 focus:bottom-3 focus:rounded focus:bg-paper focus:p-2 focus:text-ink">
+          Next slide
+        </button>
       </div>
     </div>
   );

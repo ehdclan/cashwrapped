@@ -18,15 +18,9 @@ body {
   color: var(--color-ink);
 }
 
-/* Each slide's text rises in, one line after another */
-@keyframes rise {
-  from { opacity: 0; transform: translateY(1.5rem); }
-  to { opacity: 1; transform: none; }
-}
-.rise { animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
-.rise-2 { animation-delay: 0.15s; }
-.rise-3 { animation-delay: 0.35s; }
-
-@media (prefers-reduced-motion: reduce) {
-  .rise { animation: none; }
+/* The torn bottom edge of a POS receipt */
+.torn {
+  --tooth: 14px;
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / var(--tooth) 100%;
+  padding-bottom: calc(var(--tooth) + 0.5rem);
 }
