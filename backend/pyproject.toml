@@ -13,3 +13,6 @@ dependencies = [
 dev = [
     "pytest>=9.2.0",
 ]
+ml = [
+    "sentence-transformers>=6.3.0",
+]
