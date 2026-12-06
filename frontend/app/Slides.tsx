@@ -514,7 +514,9 @@ function SlideFrame({ slide, n, picked, onPick, onRestart, onShare }: FrameProps
   const effect = asking ? undefined : slide.effect;
 
   useEffect(() => {
-    if (effect === "confetti") confettiBurst();
+    if (effect !== "confetti") return;
+    const timer = setTimeout(confettiBurst, 400); // after the slide has slid in: both at once stutters
+    return () => clearTimeout(timer);
   }, [effect]);
 
   return (

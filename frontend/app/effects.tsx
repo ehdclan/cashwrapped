@@ -28,10 +28,10 @@ export function Balloons({ count = 9 }: { count?: number }) {
           <motion.svg
             key={i}
             viewBox="0 0 40 72"
-            className="absolute w-12 text-ink md:w-20"
+            className="absolute top-0 w-12 text-ink md:w-20"
             style={{ left: `${spot(i)}%` }}
-            initial={{ top: "105%" }}
-            animate={{ top: "-30%", x: [0, 14, -10, 12, 0], rotate: [-5, 5, -5, 5, -5] }}
+            initial={{ y: "105vh" }}
+            animate={{ y: "-30vh", x: [0, 14, -10, 12, 0], rotate: [-5, 5, -5, 5, -5] }}
             transition={{ duration: 5 + (i % 3), delay: (i % 4) * 0.3, ease: "easeOut" }}
           >
             <ellipse cx="20" cy="22" rx="16" ry="20" fill={color} />
@@ -55,11 +55,11 @@ export function Notes({ direction }: { direction: "out" | "in" }) {
         return (
           <motion.div
             key={i}
-            className="absolute aspect-[151/78] w-24 rounded-sm bg-[url(/naira-1000.svg)] bg-cover shadow-lg md:w-36"
+            className="absolute top-0 aspect-[151/78] w-24 rounded-sm bg-[url(/naira-1000.svg)] bg-cover shadow-lg md:w-36"
             style={{ left: `${spot(i)}%` }}
-            initial={{ top: out ? "75%" : "-12%", opacity: out ? 0 : 1 }}
+            initial={{ y: out ? "75vh" : "-12vh", opacity: out ? 0 : 1 }}
             animate={{
-              top: out ? "-15%" : "110%",
+              y: out ? "-15vh" : "110vh",
               opacity: out ? [0, 1, 1, 0] : 1,
               rotate: [0, 30 * tilt, -25 * tilt, 40 * tilt],
               x: [0, 20 * tilt, -15 * tilt, 10 * tilt],
@@ -82,10 +82,10 @@ export function Food() {
       {[...FOOD, ...FOOD, ...FOOD].map((item, i) => (
         <motion.span
           key={i}
-          className="absolute text-4xl md:text-6xl"
+          className="absolute top-0 text-4xl md:text-6xl"
           style={{ left: `${spot(i)}%` }}
-          initial={{ top: "105%" }}
-          animate={{ top: "-12%", x: [0, 18, -14, 10, 0], rotate: [0, 18, -14, 10, 0], scale: [0.9, 1.1, 0.95, 1.05, 0.9] }}
+          initial={{ y: "105vh" }}
+          animate={{ y: "-12vh", x: [0, 18, -14, 10, 0], rotate: [0, 18, -14, 10, 0], scale: [0.9, 1.1, 0.95, 1.05, 0.9] }}
           transition={{ duration: 6 + (i % 4), delay: (i % 12) * 0.5 + Math.floor(i / 12) * 2, repeat: Infinity, ease: "linear" }}
         >
           {item}
