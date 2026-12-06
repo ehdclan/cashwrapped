@@ -4,12 +4,12 @@ import { AnimatePresence, motion, type Variants } from "motion/react";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 
-import { Balloons, confettiBurst, Food, Notes, Rider } from "./effects";
+import { Balloons, confettiBurst, Food, Lottie, Notes, Rider } from "./effects";
 import { type Insight, insightSlide } from "./insights";
 import { buzz, PARTY, Switch, Tick, TICK } from "./haptics";
 import SharePicker from "./share";
 import * as say from "./voice";
-import { compact, naira } from "./voice";
+import { compact, naira, plural } from "./voice";
 
 type Person = { name: string; amount: number; times: number } | null;
 
@@ -49,7 +49,7 @@ export type Slide = {
   guess?: string;          // when set, ask this first and reveal the slide after they pick
   options?: string[];      // names to pick from; without it, the choices are amounts near `amount`
   sub?: React.ReactNode;
-  effect?: "confetti" | "balloons" | "money-out" | "money-in" | "food" | "rider";
+  effect?: "confetti" | "balloons" | "money-out" | "money-in" | "food" | "rider" | "shuttlers";
   receipt?: [string, string][]; // only on the final slide
   logo?: string;           // a brand's logo, shown above the alert line
   tallLogo?: boolean;      // a portrait logo (Chicken Republic): shown taller so it stays readable
@@ -61,7 +61,7 @@ const day = (iso: string, options: Intl.DateTimeFormatOptions) =>
 
 // Brand logos (used with permission, taken from each brand's own website) and slide colours they're readable on.
 // Chowdeck's and Konga's names are white, so they need a dark slide.
-const BRANDS: Record<string, { logo: string; colors: string; tall?: boolean }> = {
+const BRANDS: Record<string, { logo: string; colors: string; tall?: boolean; effect?: Slide["effect"] }> = {
   Chowdeck: { logo: "/brands/chowdeck.svg", colors: "bg-[#0c513f] text-paper" }, // Chowdeck's own green
   "Bokku Mart": { logo: "/brands/bokku.png", colors: "bg-night text-paper" },
   Konga: { logo: "/brands/konga.png", colors: "bg-night text-paper" },
@@ -70,6 +70,8 @@ const BRANDS: Record<string, { logo: string; colors: string; tall?: boolean }> =
   "Spar Market": { logo: "/brands/spar.png", colors: "bg-paper text-ink" },
   "Domino's": { logo: "/brands/dominos.png", colors: "bg-night text-paper" },
   KFC: { logo: "/brands/kfc.svg", colors: "bg-paper text-ink" },
+  // The black card and safety animation from shuttlers.co. Shown on the Transport slide when you paid Shuttlers.
+  Shuttlers: { logo: "/brands/shuttlers.svg", colors: "bg-black text-paper", effect: "shuttlers" },
   "Chicken Republic": { logo: "/brands/chicken-republic.png", colors: "bg-[#ff0000] text-paper", tall: true }, // the logo's own red
 };
 
@@ -103,8 +105,15 @@ const TURNS = ["bg-night text-paper", "bg-debit text-paper", "bg-paper text-ink"
 
 type Scored = [Slide, number]; // a slide and how surprising it is (0–1)
 
-// Besides the intro, money out, money in and the finale, only this many make it in: the most surprising ones
-const MAX_SLIDES = 12;
+// Besides the intro, money out, money in and the finale, slides compete in two lanes, so neither crowds out the other:
+const MAX_BRANDS = 4;      // brands (Chowdeck, Temu...); the rest share one "everywhere else" slide
+const MAX_CATEGORIES = 2;  // spending categories (Transport, Online shopping...)
+const MAX_SLIDES = 10; // everything else: insights, top people, biggest day...
+
+/** The n highest scores, with a little randomness so close calls go differently each time */
+function best(items: Scored[], n: number) {
+  return new Set(items.map((item) => [item, item[1] + Math.random() * 0.1] as const).sort((a, b) => b[1] - a[1]).slice(0, n).map(([item]) => item));
+}
 
 export function buildSlides(w: WrappedData, people: PersonStats[], accounts: number): Slide[] {
   const period = `${day(w.from, { day: "numeric", month: "short" })} – ${day(w.to, { day: "numeric", month: "short", year: "numeric" })}`;
@@ -116,26 +125,58 @@ export function buildSlides(w: WrappedData, people: PersonStats[], accounts: num
   const share = (amount: number) => amount / Math.max(w.total_spent, 1);
 
   // Chowdeck, Bokku Mart, then electricity, airtime... whichever show up. Busier ones score higher.
-  const spotlight = (name: string, amount: number, line: string, i: number): Slide => ({
-    colors: BRANDS[name]?.colors ?? CATEGORY_COLORS[name] ?? TURNS[i % TURNS.length],
-    logo: BRANDS[name]?.logo,
-    tallLogo: BRANDS[name]?.tall,
-    icons: w.brands[name],
-    tag: "DR",
-    alert: `${naira(amount, true)} · ${name}`,
-    big: naira(amount),
-    amount,
-    sub: line,
-    effect: name === "Online shopping" ? "rider" : undefined,
+  const spotlight = (name: string, amount: number, line: string, i: number): Slide => {
+    // A merchant's own brand, or for a category (Transport), the first brand you paid that has a look of its own
+    const brand = BRANDS[name] ?? w.brands[name]?.map((b) => BRANDS[b]).find(Boolean);
+    return {
+      colors: brand?.colors ?? CATEGORY_COLORS[name] ?? TURNS[i % TURNS.length],
+      logo: brand?.logo,
+      tallLogo: brand?.tall,
+      icons: w.brands[name],
+      tag: "DR",
+      alert: `${naira(amount, true)} · ${name}`,
+      big: naira(amount),
+      amount,
+      sub: line,
+      effect: brand?.effect ?? (name === "Online shopping" ? "rider" : undefined),
+    };
+  };
+  // Slides with a brand's own look (logo, colours, animation) are the showiest, so they go first in their lane
+  const boost = (slide: Slide) => (slide.logo ? 0.4 : 0);
+  const merchants = Object.entries(w.merchants).map(([name, { amount, times }], i): Scored => {
+    const slide = spotlight(name, amount, say.MERCHANT_LINES[name]?.(times) ?? `went to ${name}.`, i);
+    return [slide, 0.5 + Math.min(times / 40, 0.4) + boost(slide)];
   });
-  const merchants = Object.entries(w.merchants).map(([name, { amount, times }], i): Scored =>
-    [spotlight(name, amount, say.MERCHANT_LINES[name]?.(times) ?? `went to ${name}.`, i), 0.5 + Math.min(times / 40, 0.4)]);
   const spotlights = Object.entries(say.SPOTLIGHTS)
     .filter(([name]) => w.spending_by_category[name] > 0)
     .map(([name, line], i): Scored => {
       const amount = w.spending_by_category[name];
-      return [spotlight(name, amount, line(amount), merchants.length + i), 0.35 + Math.min(share(amount) * 2, 0.5)];
+      const slide = spotlight(name, amount, line(amount), merchants.length + i);
+      return [slide, 0.35 + Math.min(share(amount) * 2, 0.5) + boost(slide)];
     });
+
+  // Places lane: the top few get their own slide; every other brand goes on one list
+  const places = [...merchants, ...spotlights];
+  const shownPlaces = new Set([...best(merchants, MAX_BRANDS), ...best(spotlights, MAX_CATEGORIES)]);
+  const elsewhere = Object.entries(w.merchants)
+    .filter((_, i) => !shownPlaces.has(merchants[i]))
+    .sort(([, a], [, b]) => b.amount - a.amount); // biggest spends first
+  const elsewhereSlide: Scored | false = elsewhere.length > 0 && [{
+    colors: "bg-paper text-ink",
+    tag: "DR",
+    alert: "Everywhere else you paid",
+    big: `+${elsewhere.length} more`,
+    sub: (
+      <ul className="mt-2 space-y-2 font-mono text-sm">
+        {elsewhere.map(([name, { amount, times }]) => (
+          <li key={name} className="flex justify-between gap-4 border-b border-dashed border-ink/25 pb-1">
+            <span>{name} · {plural(times, "time")}</span>
+            <span>{naira(amount)}</span>
+          </li>
+        ))}
+      </ul>
+    ),
+  }, 0];
 
   // The backend's insights of these kinds, as slides
   const found = (...kinds: Insight["kind"][]): Scored[] =>
@@ -217,8 +258,8 @@ export function buildSlides(w: WrappedData, people: PersonStats[], accounts: num
       sub: say.food(food),
       effect: "food",
     }, 0.4 + Math.min(share(food) * 3, 0.5)],
-    ...merchants,
-    ...spotlights,
+    ...places.filter((place) => shownPlaces.has(place)),
+    elsewhereSlide,
     ...found("betting", "holiday", "favourite_day", "night_owl", "early_bird", "peak_hour", "no_spend_streak", "airtime_streak", "small_change"),
     !!w.top_person_sent && [{
       colors: "bg-night text-paper",
@@ -292,12 +333,11 @@ export function buildSlides(w: WrappedData, people: PersonStats[], accounts: num
     ],
   };
 
-  // Keep the most surprising, with a little randomness so close calls go differently each time; then back in story order
+  // The places lane is already chosen; the rest keep their most surprising MAX_SLIDES. Then all go back in story order.
   const candidates = pool.filter((p): p is Scored => !!p);
-  const keep = new Set(
-    candidates.map(([, score], i) => [score + Math.random() * 0.1, i]).sort((a, b) => b[0] - a[0]).slice(0, MAX_SLIDES).map(([, i]) => i),
-  );
-  return [...start, ...candidates.filter((_, i) => keep.has(i)).map(([slide]) => slide), finale];
+  const placesLane = new Set<Scored>([...shownPlaces, ...(elsewhereSlide ? [elsewhereSlide] : [])]);
+  const keep = best(candidates.filter((c) => !placesLane.has(c)), MAX_SLIDES);
+  return [...start, ...candidates.filter((c) => placesLane.has(c) || keep.has(c)).map(([slide]) => slide), finale];
 }
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -560,6 +600,7 @@ function SlideFrame({ slide, n, picked, onPick, onRestart, onShare }: FrameProps
       {effect === "money-in" && <Notes direction="in" />}
       {effect === "food" && <Food />}
       {effect === "rider" && <Rider />}
+      {effect === "shuttlers" && <Lottie src="/animations/shuttlers-safety.json" />}
       {/* The colour fills the screen; the words stay a readable width in the middle */}
       <div className="@container relative z-10 mx-auto flex w-full max-w-3xl flex-1 flex-col">
         {slide.receipt ? (

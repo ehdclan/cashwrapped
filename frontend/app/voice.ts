@@ -51,6 +51,7 @@ const THINGS = {
     thing(500, "keke ride"),
     thing(700, "BRT trip"),
     thing(8000, "Bolt ride across Lagos", "Bolt rides across Lagos"),
+    thing(2500, "Shuttlers ride to work", "Shuttlers rides to work"),
     thing(8000, "bus ticket to Ibadan", "bus tickets to Ibadan"),
   ],
   data: [
@@ -328,7 +329,7 @@ export const SPOTLIGHTS: Record<string, (amount: number) => string> = {
     "went on TV and subscriptions. " +
     pick(["Netflix, DStv, Spotify… they all ate!", "Your remote control is fully funded!", "Auto-renew said thank you!", "Binge era never ended, fr."]),
   Transport: (amount) =>
-    "went on getting around. " + pick([() => `That's ${inThings(amount, "rides")}!`, "Lagos traffic charged you rent!", "Your feet thank you!", "Uber lives rent-free in your head."]),
+    "went on getting around. " + pick([() => `That's ${inThings(amount, "rides")}!`, "Lagos traffic charged you rent!", "Shuttlers or Uber, the office still called you in!", "Your feet thank you!", "Uber lives rent-free in your head."]),
   "Online shopping": () =>
     "went on online shopping. " +
     pick(["Dispatch riders know your gate by now!", "Add to cart, checkout, repeat!", "Your doorbell works overtime!", "Add-to-cart is your love language. Clock it!"]),
@@ -367,6 +368,12 @@ export const MERCHANT_LINES: Record<string, (times: number) => string> = {
   Konga: (times) => `went to Konga in ${plural(times, "order")}. ` + pick(["Your doorbell is tired!", "Konga came through, again and again!"]),
   Jumia: (times) =>
     `went to Jumia in ${plural(times, "order")}. ` + pick(["Jumia dispatch riders know you by name!", "Black Friday was every Friday!"]),
+  Temu: (times) =>
+    `went to Temu in ${plural(times, "order")}. ` +
+    pick(["Shop like a billionaire, wait like a pensioner!", "Your package is still somewhere in China. Clock it!", "Free gift? Nothing is free, bestie."]),
+  AliExpress: (times) =>
+    `went to AliExpress in ${plural(times, "order")}. ` +
+    pick(["Expectation vs delivery: a whole saga.", "Six weeks of waiting, zero regrets!", "Customs officers know your name by now!"]),
   "Spar Market": (times) =>
     `went to Spar in ${plural(times, "trip")}. ` +
     pick(["You came for bread, left with a full trolley!", "Spar trolley pusher of the year!"]),
