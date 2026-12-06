@@ -71,3 +71,26 @@ export function Notes({ direction }: { direction: "out" | "in" }) {
     </div>
   );
 }
+
+// Jollof, chicken, shawarma, burger, pizza, stew, suya, doughnut, drink, noodles, meat, meat pie
+const FOOD = ["🍛", "🍗", "🌯", "🍔", "🍕", "🥘", "🍢", "🍩", "🥤", "🍜", "🍖", "🥟"];
+
+/** Food floating up behind the "went on food" slide, swaying and turning as it rises, for as long as the slide is open. */
+export function Food() {
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+      {[...FOOD, ...FOOD, ...FOOD].map((item, i) => (
+        <motion.span
+          key={i}
+          className="absolute text-4xl md:text-6xl"
+          style={{ left: `${spot(i)}%` }}
+          initial={{ top: "105%" }}
+          animate={{ top: "-12%", x: [0, 18, -14, 10, 0], rotate: [0, 18, -14, 10, 0], scale: [0.9, 1.1, 0.95, 1.05, 0.9] }}
+          transition={{ duration: 6 + (i % 4), delay: (i % 12) * 0.5 + Math.floor(i / 12) * 2, repeat: Infinity, ease: "linear" }}
+        >
+          {item}
+        </motion.span>
+      ))}
+    </div>
+  );
+}

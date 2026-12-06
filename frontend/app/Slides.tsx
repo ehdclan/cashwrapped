@@ -4,7 +4,7 @@ import { AnimatePresence, motion, type Variants } from "motion/react";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 
-import { Balloons, confettiBurst, Notes } from "./effects";
+import { Balloons, confettiBurst, Food, Notes } from "./effects";
 import { buzz, PARTY, TICK } from "./haptics";
 import SharePicker from "./share";
 import * as say from "./voice";
@@ -47,7 +47,7 @@ export type Slide = {
   guess?: string;          // when set, ask this first and reveal the slide after they pick
   options?: string[];      // names to pick from; without it, the choices are amounts near `amount`
   sub?: React.ReactNode;
-  effect?: "confetti" | "balloons" | "money-out" | "money-in";
+  effect?: "confetti" | "balloons" | "money-out" | "money-in" | "food";
   receipt?: [string, string][]; // only on the final slide
   logo?: string;           // a brand's logo, shown above the alert line
   icons?: string[];        // or a row of app icons (names from ICONS)
@@ -60,7 +60,7 @@ const day = (iso: string, options: Intl.DateTimeFormatOptions) =>
 // Chowdeck's and Konga's names are white, so they need a dark slide.
 const BRANDS: Record<string, { logo: string; colors: string }> = {
   Chowdeck: { logo: "/brands/chowdeck.svg", colors: "bg-[#0c513f] text-paper" }, // Chowdeck's own green
-  "Bokku Mart": { logo: "/brands/bokku.png", colors: "bg-[#1746a2] text-paper" },
+  "Bokku Mart": { logo: "/brands/bokku.png", colors: "bg-night text-paper" },
   Konga: { logo: "/brands/konga.png", colors: "bg-night text-paper" },
   Glovo: { logo: "/brands/glovo.svg", colors: "bg-paper text-ink" },
   Jumia: { logo: "/brands/jumia.png", colors: "bg-paper text-ink" },
@@ -125,7 +125,7 @@ export function buildSlides(w: WrappedData, people: PersonStats[], accounts: num
       colors: "bg-night text-paper",
       alert: `CashWrapped · ${period}`,
       big: `${w.name},`,
-      sub: say.intro,
+      sub: say.intro(),
       effect: "balloons",
     },
     {
@@ -181,6 +181,7 @@ export function buildSlides(w: WrappedData, people: PersonStats[], accounts: num
       amount: food,
       guess: "How much do you think you spent on food?",
       sub: say.food(food),
+      effect: "food",
     },
     ...spotlights.map(([name, amount, line], i): Slide => ({
       colors: BRANDS[name]?.colors ?? CATEGORY_COLORS[name] ?? TURNS[i % TURNS.length],
@@ -518,6 +519,7 @@ function SlideFrame({ slide, n, picked, onPick, onRestart, onShare }: FrameProps
       {effect === "balloons" && <Balloons />}
       {effect === "money-out" && <Notes direction="out" />}
       {effect === "money-in" && <Notes direction="in" />}
+      {effect === "food" && <Food />}
       {/* The colour fills the screen; the words stay a readable width in the middle */}
       <div className="@container relative z-10 mx-auto flex w-full max-w-3xl flex-1 flex-col">
         {slide.receipt ? (
@@ -543,7 +545,8 @@ const pages: Variants = {
 type SlidesProps = { data: WrappedData; people: PersonStats[]; accounts: number; onRestart: () => void };
 
 export default function Slides({ data, people, accounts, onRestart }: SlidesProps) {
-  const slides = buildSlides(data, people, accounts);
+  // Built once: the lines are picked at random, and must stay the same when you swipe back
+  const [slides] = useState(() => buildSlides(data, people, accounts));
   const [[index, direction], setPage] = useState([0, 0]);
   const [guesses, setGuesses] = useState<Record<number, Pick>>({}); // slide number -> what they picked
   const [sharing, setSharing] = useState(false);
