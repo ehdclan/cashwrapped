@@ -53,7 +53,7 @@ def test_peek_ignores_non_pdfs():
     assert response.json() == {"alerts": []}
 
 
-@pytest.mark.parametrize("bank", ["opay", "alat", "access", "gtb", "kuda"])
+@pytest.mark.parametrize("bank", ["opay", "alat", "access", "gtb", "kuda", "palmpay"])
 def test_each_bank_makes_a_wrapped(bank):
     sample = Path(f"samples/{bank}.pdf")
     if not sample.exists():

@@ -207,6 +207,60 @@ def parse_kuda(path, password, pages, text):
     return find(r"Account Number Date\n(.+)", text)[1], df
 
 
+PALMPAY_DATE = re.compile(r"\d{2}/\d{2}/\d{4}")
+PALMPAY_AMOUNT = re.compile(r"[+-]?[\d,]+\.\d{2}")  # "0.00" has no sign
+PALMPAY_WRAP = 12  # a description wraps onto lines up to ~8pt above and below its row; rows are ~25pt apart
+
+
+def parse_palmpay(path, password, pages):
+    """PalmPay's description column is narrow, so a description wraps above and below its row ("Send to" / date line /
+    the name). Lines can't tell which row a wrapped piece belongs to, so like Kuda, every word goes by where it sits:
+    its column by x (the header's), its row by the nearest date line. Amounts carry a sign: + in, - out.
+    """
+    rows = []
+    with pdfplumber.open(path, password=password) as pdf:
+        first = pdf.pages[0].extract_words()
+        header = next(w for w in first if w["text"] == "Detail")
+        titles = sorted((w for w in first if abs(w["top"] - header["top"]) < 2), key=lambda w: w["x0"])
+        detail_x = titles[[w["text"] for w in titles].index("Detail") - 1]["x0"]  # "Transaction Detail"
+        id_x = titles[-2]["x0"]  # "Transaction ID"
+        # The owner's name sits right of "Name", wrapping onto a second line when long
+        name = next(w for w in first if w["text"] == "Name" and w["top"] < header["top"])
+        owner = " ".join(w["text"] for w in first if abs(w["top"] - name["top"]) < 8 and w["x0"] > name["x1"] + 20)
+
+        for page in pdf.pages[:pages]:
+            words = page.extract_words()
+            mains = [w for w in words if PALMPAY_DATE.fullmatch(w["text"]) and w["x0"] < detail_x]
+            if not mains:
+                continue
+            found = {id(m): {"date": [], "detail": [], "amount": None} for m in mains}
+            for w in words:
+                nearest = min(mains, key=lambda m: abs(m["top"] - w["top"]))
+                if abs(nearest["top"] - w["top"]) > PALMPAY_WRAP:
+                    continue
+                row = found[id(nearest)]
+                if w["x0"] < detail_x - 5 and abs(nearest["top"] - w["top"]) < 2:
+                    row["date"].append(w["text"])
+                elif w["x0"] < detail_x - 5 or w["x0"] >= id_x - 5:
+                    continue  # the transaction ID column
+                elif PALMPAY_AMOUNT.fullmatch(w["text"]) and abs(nearest["top"] - w["top"]) < 2:
+                    row["amount"] = w["text"]
+                else:
+                    row["detail"].append(w["text"])  # words come top to bottom, left to right
+            for m in mains:
+                row = found[id(m)]
+                amount = float(row["amount"].replace(",", ""))
+                rows.append({"date": " ".join(row["date"]), "description": " ".join(row["detail"]),
+                             "debit": max(-amount, 0.0), "credit": max(amount, 0.0)})
+    df = pd.DataFrame(rows)
+    df["date"] = pd.to_datetime(df.date, format="%m/%d/%Y %I:%M:%S %p")  # month first
+    df = df[(df.debit > 0) | (df.credit > 0)]  # drops ₦0.00 rows
+    # "Send to Some Bank Transfer - Ada Obi": the person is after the dash, so drop the bank
+    df["description"] = df.description.str.replace(r"^Send to .*?\bTransfer ?- ?", "Send to ", regex=True)
+    df["account"] = "palmpay"
+    return owner, df
+
+
 def parse_statement(path, password=None, pages=None):
     """Returns (owner's name, transactions with columns date, description, debit, credit, account).
 
@@ -216,6 +270,10 @@ def parse_statement(path, password=None, pages=None):
     text = "\n".join(t for _, t in lines)
     if "Trans. Time" in text:
         owner, df = parse_opay(lines, text)
+    elif "Transaction Detail Money In (NGN) Money Out (NGN)" in text:
+        if hasattr(path, "seek"):
+            path.seek(0)  # an upload in memory: read it again, this time word by word
+        owner, df = parse_palmpay(path, password, pages)
     elif "Transaction Details" in text:
         owner, df = parse_alat(lines, text)
     elif "Posted Date Value Date" in text:

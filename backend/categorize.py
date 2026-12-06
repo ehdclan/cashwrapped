@@ -7,8 +7,8 @@ from statements import parse_statement
 
 # First match wins, so specific rules go before general ones
 CATEGORIES = {
-    "Bank charges": r"Stamp Duty|\bVAT\b|VALUE ADDED TAX|^COMM |COMMISSION|SMS Alert|WTax|WITHHOLDING|\bWHT\b|MAINT FEE",
-    "Interest": r"Interest Earned|Int\.Pd|INTEREST CAPITALI|deposit interest",
+    "Bank charges": r"Stamp Duty|\bVAT\b|VALUE ADDED TAX|^COMM |COMMISSION|SMS Alert|WTax|WITHHOLDING|\bWHT\b|MAINT FEE|Transfer Levy|USSD Charge",
+    "Interest": r"Interest Earned|Cash(?:Box)? Interest|Int\.Pd|INTEREST CAPITALI|deposit interest",
     "Salary": r"SALARY|PAYROLL|\bWAGES?\b",
     "Betting": r"Betting|SPORTYBET|BET9JA|BETKING|1XBET|NAIRABET|MSPORT|BETWAY",
     "Electricity": r"Electricity|IKEDC|EKEDC|AEDC|PHED|IBEDC|EEDC|KEDCO",
@@ -21,8 +21,8 @@ CATEGORIES = {
     "Transport": r"\bUBER\b|\bBOLT\b|INDRIVE|SHUTTLERS",
     "Online shopping": r"JUMIA|KONGA|\bTEMU\b|ALI ?EXPRESS|Third-Party Merchant|PAYSTACK|FLUTTERWAVE|Monnify",
     "Card": r"Card Payment|WEB PYMT|WEB PUR|POS PURCHASE",
-    "Cash withdrawal": r"^CASH|\bATM\b",
-    "Transfers": r"Transfer|NIP|Transfer to POS|\bTRF\b",
+    "Cash withdrawal": r"^CASH(?!BOX)|\bATM\b",
+    "Transfers": r"Transfer|NIP|Transfer to POS|\bTRF\b|^Send to|^Received from",
 }
 
 # Words people type in transfer notes. Checked against the note only, so a person named "Gift" isn't a gift.
@@ -37,8 +37,10 @@ NOTE_CATEGORIES = {
     "Looking good": r"hair|salon|barb(?:er|ing)|nails?|clothes|shoes?|lip\w*|makeup|perfume",
 }
 
-# Money moving between your own pockets (OWealth, SafeBox, ALAT goals): not real spending or income
-INTERNAL = r"Withdrawal and Payment|Auto-save to OWealth|SafeBox|OWealth Deposit|ALAT SELF TO|^(?:Goal|Fixed|Initial)\b|^flexible saving"
+# Money moving between your own pockets (OWealth, SafeBox, ALAT goals, PalmPay CashBox, topping up from your own card):
+# not real spending or income
+INTERNAL = (r"Withdrawal and Payment|Auto-save to OWealth|SafeBox|OWealth Deposit|ALAT SELF TO|^(?:Goal|Fixed|Initial)\b|^flexible saving"
+            r"|CashBox Auto Save|^Add \S+ card$")
 
 
 def categorize(owner, df):
