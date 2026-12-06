@@ -1,6 +1,7 @@
 import re
 import sys
 from bisect import bisect
+from collections import defaultdict
 from getpass import getpass
 
 import pandas as pd
@@ -12,10 +13,22 @@ OPAY_ROW = re.compile(
     rf"(?P<debit>{MONEY}|--) (?P<credit>{MONEY}|--) (?:{MONEY}|--) .+ \S+$"
 )
 ALAT_ROW = re.compile(rf"^[A-Z]\d+ (?P<desc>.*?) ?(?P<amount>{MONEY}) (?P<balance>{MONEY})$")
+# "11-MAR-26 11-MAR-26 NIP Transfer to ... 5,000.00 - 625.93": debit and credit columns, "-" when empty
+ACCESS_ROW = re.compile(
+    rf"^(?P<date>\d{{2}}-\w{{3}}-\d{{2}}) \d{{2}}-\w{{3}}-\d{{2}} ?(?P<desc>.*?) ?"
+    rf"(?P<debit>-?{MONEY}|-) (?P<credit>{MONEY}|-) -?{MONEY}$"
+)
+# "04-Mar-2026 04-Mar-2026 'reference 6,000.00 6,193.58 branch remarks": one amount column; amounts can be ".13"
+GTB_MONEY = r"[\d,]*\.\d{2}"
+GTB_ROW = re.compile(
+    rf"^(?P<date>\d{{2}}-\w{{3}}-\d{{4}}) \d{{2}}-\w{{3}}-\d{{4}} '.*? (?P<amount>{GTB_MONEY}) (?P<balance>{GTB_MONEY}) (?P<desc>.*)$"
+)
 # Column headers and summary lines, so they don't get glued onto descriptions
-JUNK = re.compile(r"Trans\. Time|Account Period:|Opening Balance|Closing Balance|^₦|Transaction Details|^(Reference|Number)$")
+JUNK = re.compile(r"Trans\. Time|Account Period:|Opening Balance|Closing Balance|^₦|Transaction Details|^(Reference|Number)$"
+                  r"|Posted Date|This is a computer|Customer Information Unit|^\.$")
 MAX_PAGES = 300
 MAX_GAP = 25  # wrapped description lines sit within ~25pt of their transaction's main line
+MAX_BELOW = 40  # GTB: up to 3 wrapped lines, all below the main line
 
 
 def find(pattern, text):
@@ -35,8 +48,9 @@ def read_lines(path, password, pages=None):
                 for n, page in enumerate(pdf.pages[:pages]) for line in page.extract_text_lines()]
 
 
-def group(lines, row_pattern):
-    """Find each transaction's main line and attach the wrapped lines just above and below it.
+def group(lines, row_pattern, below_only=False):
+    """Find each transaction's main line and attach the wrapped lines just above and below it
+    (only below, for statements like GTB's where a description never starts above its row).
 
     Returns a list of (y, match, text_above, text_below).
     """
@@ -47,8 +61,11 @@ def group(lines, row_pattern):
         if i in above or JUNK.search(text):
             continue
         k = bisect(mains, i)  # the main lines just before and after this line
-        nearest = min(mains[max(k - 1, 0):k + 1], key=lambda m: abs(lines[m][0] - y))
-        if abs(lines[nearest][0] - y) <= MAX_GAP:
+        candidates = mains[max(k - 1, 0):k] if below_only else mains[max(k - 1, 0):k + 1]
+        if not candidates:
+            continue
+        nearest = min(candidates, key=lambda m: abs(lines[m][0] - y))
+        if abs(lines[nearest][0] - y) <= (MAX_BELOW if below_only else MAX_GAP):
             (above if y < lines[nearest][0] else below)[nearest].append(text)
     return [(lines[i][0], matches[i], " ".join(above[i]), " ".join(below[i])) for i in mains]
 
@@ -102,6 +119,94 @@ def parse_alat(lines, text):
     return owner, df
 
 
+def by_balance(df, opening):
+    """For statements with one amount column: money in when the balance went up, out when it went down."""
+    up = df.balance.diff().fillna(df.balance.iloc[0] - opening) > 0
+    df["credit"] = df.amount.where(up, 0.0)
+    df["debit"] = df.amount.where(~up, 0.0)
+    return df
+
+
+def parse_access(lines, text):
+    df = pd.DataFrame([{
+        "date": row["date"],
+        "description": " ".join(filter(None, [up, row["desc"], down])),
+        "debit": row["debit"],
+        "credit": row["credit"],
+    } for _, row, up, down in group(lines, ACCESS_ROW)])
+    df["date"] = pd.to_datetime(df.date, format="%d-%b-%y")
+    debit, credit = money(df.debit.str.replace(r"^-$", "0", regex=True)), money(df.credit.str.replace(r"^-$", "0", regex=True))
+    df["debit"], df["credit"] = debit.clip(lower=0), credit - debit.clip(upper=0)  # a reversal is a negative debit: money back in
+    df = df[(df.debit > 0) | (df.credit > 0)]  # drops the "Opening Balance" row
+    kind = "savings" if "SAVINGS" in find(r"Account Class: (.+)", text)[1].upper() else "current"
+    df["account"] = f"access {kind}"
+    return find(r"Account Name: (.+?)\s+Total", text)[1], df
+
+
+def parse_gtb(lines, text):
+    df = pd.DataFrame([{
+        "date": row["date"],
+        "description": " ".join(filter(None, [row["desc"], down])),
+        "amount": row["amount"],
+        "balance": row["balance"],
+    } for _, row, _, down in group(lines, GTB_ROW, below_only=True)])
+    df["date"] = pd.to_datetime(df.date, format="%d-%b-%Y")
+    df["amount"], df["balance"] = money(df.amount), money(df.balance)
+    df = by_balance(df, float(find(rf"Opening Balance ({GTB_MONEY})", text)[1].replace(",", "")))
+    kind = "savings" if "SAVINGS" in find(r"Account Type (.+)", text)[1].upper() else "current"
+    df["account"] = f"gtb {kind}"
+    return find(r"CUSTOMER STATEMENT\n(.+)", text)[1], df
+
+
+KUDA_COLUMNS = ["date", "money in", "money out", "category", "party", "note", "balance"]
+
+
+def parse_kuda(path, password, pages, text):
+    """Kuda prints Category, To/From and Description side by side, so plain text lines mix them up.
+    Here every word goes into its column by where it sits on the page (the header's columns, from page 1).
+    In vs out also comes from the column, not the balance: Kuda sometimes lists same-second rows out of order.
+    """
+    rows = []
+    with pdfplumber.open(path, password=password) as pdf:
+        edges = None
+        for page in pdf.pages[:pages]:
+            words = page.extract_words()
+            starts = [w for w in words if w["text"] == "Date/Time"]
+            if starts:  # the column headers: the words on the "Date/Time" line
+                edges = [w["x0"] for w in words if abs(w["top"] - starts[0]["top"]) < 2 and w["text"] != "In" and w["text"] != "Out"]
+            if edges is None:
+                continue
+            mains = [w for w in words if re.fullmatch(r"\d{2}/\d{2}/\d{2}", w["text"]) and w["x0"] < edges[1]]
+            for main, after in zip(mains, mains[1:] + [None]):
+                bottom = min(after["top"] if after else float("inf"), main["top"] + 50)  # 50: past the footer
+                cells, amounts = defaultdict(list), []
+                for w in words:
+                    if main["top"] - 2 <= w["top"] < bottom and w["text"].startswith("₦"):
+                        amounts.append(w)
+                    elif main["top"] - 2 <= w["top"] < bottom:
+                        column = sum(edge <= w["x0"] + 5 for edge in edges) - 1  # the last column starting left of the word
+                        cells[KUDA_COLUMNS[max(column, 0)]].append(w["text"])
+                party = " ".join(cells["party"]).split("/")[0]
+                amount = amounts[0]  # the first amount sits under Money In or Money Out; the last is the balance
+                money_in = amount["x0"] < edges[2] - 5
+                rows.append({
+                    "date": main["text"],
+                    "category": " ".join(cells["category"]),
+                    "party": party.strip(" -"),
+                    "note": " ".join(cells["note"]),
+                    "debit": "0.00" if money_in else amount["text"][1:],
+                    "credit": amount["text"][1:] if money_in else "0.00",
+                })
+    df = pd.DataFrame(rows)
+    df["date"] = pd.to_datetime(df.date, format="%d/%m/%y")
+    df["debit"], df["credit"] = money(df.debit), money(df.credit)
+    # Shaped like ALAT's, so categorize.py finds the person ("to X") and the note ("- note")
+    direction = df.debit.gt(0).map({True: "to", False: "from"})
+    df["description"] = df.category + " " + direction + " " + df.party + " - " + df.note
+    df["account"] = "kuda"
+    return find(r"Account Number Date\n(.+)", text)[1], df
+
+
 def parse_statement(path, password=None, pages=None):
     """Returns (owner's name, transactions with columns date, description, debit, credit, account).
 
@@ -113,6 +218,14 @@ def parse_statement(path, password=None, pages=None):
         owner, df = parse_opay(lines, text)
     elif "Transaction Details" in text:
         owner, df = parse_alat(lines, text)
+    elif "Posted Date Value Date" in text:
+        owner, df = parse_access(lines, text)
+    elif "Guaranty Trust Bank" in text:
+        owner, df = parse_gtb(lines, text)
+    elif "Kuda" in text and "Date/Time Money In" in text:
+        if hasattr(path, "seek"):
+            path.seek(0)  # an upload in memory: read it again, this time word by word
+        owner, df = parse_kuda(path, password, pages, text)
     else:
         raise ValueError("Sorry, we can't read this bank's statements yet.")
     return owner.title(), df[["date", "description", "debit", "credit", "account"]]

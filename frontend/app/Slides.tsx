@@ -87,6 +87,8 @@ export const ICONS: Record<string, string> = {
   "Eko Electricity": "/icons/eko-electricity.png",
   opay: "/icons/opay.svg",
   alat: "/icons/alat.svg",
+  access: "/icons/access.png",
+  kuda: "/icons/kuda.png",
 };
 
 // Categories that always get the same colour

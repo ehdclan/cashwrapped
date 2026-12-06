@@ -51,3 +51,13 @@ def test_peek_returns_alerts():
 def test_peek_ignores_non_pdfs():
     response = client.post("/peek", files=[("file", ("notes.pdf", b"hello", "application/pdf"))])
     assert response.json() == {"alerts": []}
+
+
+@pytest.mark.parametrize("bank", ["opay", "alat", "access", "gtb", "kuda"])
+def test_each_bank_makes_a_wrapped(bank):
+    sample = Path(f"samples/{bank}.pdf")
+    if not sample.exists():
+        pytest.skip(f"no {bank} sample in samples/")
+    response = client.post("/wrapped", files=upload(f"{bank}.pdf", sample.read_bytes()))
+    assert response.status_code == 200
+    assert response.json()["wrapped"]["transactions"] > 0

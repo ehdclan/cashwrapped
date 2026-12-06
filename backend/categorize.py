@@ -7,8 +7,8 @@ from statements import parse_statement
 
 # First match wins, so specific rules go before general ones
 CATEGORIES = {
-    "Bank charges": r"Stamp Duty|\bVAT\b|^COMM |SMS Alert|WTax",
-    "Interest": r"Interest Earned|Int\.Pd",
+    "Bank charges": r"Stamp Duty|\bVAT\b|VALUE ADDED TAX|^COMM |COMMISSION|SMS Alert|WTax|WITHHOLDING|\bWHT\b|MAINT FEE",
+    "Interest": r"Interest Earned|Int\.Pd|INTEREST CAPITALI|deposit interest",
     "Salary": r"SALARY|PAYROLL|\bWAGES?\b",
     "Betting": r"Betting|SPORTYBET|BET9JA|BETKING|1XBET|NAIRABET|MSPORT|BETWAY",
     "Electricity": r"Electricity|IKEDC|EKEDC|AEDC|PHED|IBEDC|EEDC|KEDCO",
@@ -18,9 +18,9 @@ CATEGORIES = {
     "Food": r"CHOWDECK|GLOVO|CHICKEN REPUBLIC|\bKFC\b|DOMINO|BOKKU",
     "Transport": r"\bUBER\b|\bBOLT\b|INDRIVE",
     "Online shopping": r"JUMIA|KONGA|TEMU|ALIEXPRESS|Third-Party Merchant|PAYSTACK|FLUTTERWAVE|Monnify",
-    "Card": r"Card Payment",
+    "Card": r"Card Payment|WEB PYMT|WEB PUR|POS PURCHASE",
     "Cash withdrawal": r"^CASH|\bATM\b",
-    "Transfers": r"Transfer|NIP|Transfer to POS",
+    "Transfers": r"Transfer|NIP|Transfer to POS|\bTRF\b",
 }
 
 # Words people type in transfer notes. Checked against the note only, so a person named "Gift" isn't a gift.
@@ -36,7 +36,7 @@ NOTE_CATEGORIES = {
 }
 
 # Money moving between your own pockets (OWealth, SafeBox, ALAT goals): not real spending or income
-INTERNAL = r"Withdrawal and Payment|Auto-save to OWealth|SafeBox|OWealth Deposit|ALAT SELF TO|^(?:Goal|Fixed|Initial)\b"
+INTERNAL = r"Withdrawal and Payment|Auto-save to OWealth|SafeBox|OWealth Deposit|ALAT SELF TO|^(?:Goal|Fixed|Initial)\b|^flexible saving"
 
 
 def categorize(owner, df):

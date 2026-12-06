@@ -278,7 +278,7 @@ export default function Home() {
                   PDF
                 </motion.span>
                 <span className="block font-semibold">Drop your bank statements here</span>
-                <span className="block text-sm opacity-60">or tap to choose · up to 5 · OPay and ALAT for now</span>
+                <span className="block text-sm opacity-60">or tap to choose · up to 5 · OPay, ALAT, Kuda, GTBank and Access</span>
               </motion.label>
 
               <AnimatePresence>
