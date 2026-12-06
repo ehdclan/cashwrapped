@@ -14,10 +14,10 @@ function ShareCard({ slide, footer, fullNames }: { slide: Slide; footer: string;
     <div className={`@container flex h-[640px] w-[360px] flex-col px-7 pt-12 pb-7 text-left ${slide.colors}`}>
       <div className="flex flex-1 flex-col justify-center">
         {icons.length > 0 && (
-          <div className="mb-5 flex gap-2.5">
+          <div className="mb-5 flex flex-wrap gap-3">
             {icons.map((name) => (
-              <Image key={name} src={ICONS[name]} alt={name} width={48} height={48} unoptimized
-                className="size-11 rounded-xl bg-white object-contain" />
+              <Image key={name} src={ICONS[name]} alt={name} width={80} height={80} unoptimized
+                className="size-[72px] rounded-2xl bg-white object-contain" />
             ))}
           </div>
         )}

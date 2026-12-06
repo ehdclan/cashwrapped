@@ -89,6 +89,9 @@ type Line = string | (() => string);
 /** One line in the chosen tone (an honest one if that tone has none). */
 const by = (lines: Partial<Record<Tone, Line[]>> & { honest: Line[] }) => pick(lines[tone] ?? lines.honest);
 
+/** " 6 7 🤷" when a number is 6 or 7 or has 67 in it (the meme). Empty otherwise. */
+const sixSeven = (n: number) => (/^[67]$|67/.test(String(Math.round(n))) ? " 6 7 🤷" : "");
+
 export const plural = (count: number, word: string) => `${count.toLocaleString()} ${word}${count === 1 ? "" : "s"}`;
 
 // These all run once per Wrapped (see buildSlides), so a slide keeps its words when you swipe back to it.
@@ -121,7 +124,7 @@ export const accountWord = (accounts: number) => (accounts === 1 ? "account" : "
 export const spent = (total: number, accounts: number) =>
   `left your ${accountWord(accounts)}. ` +
   (total < 200_000
-    ? pick(["Your wallet survived the year!", "Light spender! Your wallet thanks you.", "Very calm year. Respect!"])
+    ? pick(["Your wallet survived the year!", "Light spender! Your wallet thanks you.", "Very calm year. Respect!", "Lowkey frugal. We clock it!"])
     : by({
         honest: [
           () => `That's ${inThings(total, "big")}!`,
@@ -180,56 +183,56 @@ export const topSent = (amount: number, times: number) =>
     ? pick(["One transfer. One big one.", "Just one transfer, but what a transfer!", "One alert. They still remember it."])
     : `${plural(times, "transfer")}. ` +
       by({
-        honest: ["They should be sending you a thank-you card!", "Your bank app autofills their name by now!"],
+        honest: ["They should be sending you a thank-you card!", "Your bank app autofills their name by now!", "Main character in their life, fr.", "Their favourite sponsor. Clock it!"],
         soft: ["They're lucky to have you!", "You really show up for them."],
-        roast: ["Do they even say thank you?", "At this point, list them as a dependant."],
+        roast: ["Do they even say thank you?", "At this point, list them as a dependant.", "Down bad for this one, no cap."],
         pidgin: ["If them no pick your call, ehn!", "Na you dey run their account!"],
       }));
 
 export const topReceived = (amount: number, times: number) =>
   `sent you the most money: ${naira(amount)}. ` +
   (times >= 10
-    ? pick(["Na your person be that. Keep them close!", "Your personal sponsor! Protect them at all costs!", "Consistent! Nobody shows up like them."])
+    ? pick(["Na your person be that. Keep them close!", "Your personal sponsor! Protect them at all costs!", "Consistent! Nobody shows up like them.", "They understood the assignment!"])
     : pick(["Remember them at Christmas!", "Send them a thank-you voice note!", "Add them to your prayer list!"]));
 
 export const biggestDay = (amount: number) =>
   `You spent ${naira(amount)} in one day. ` +
   (amount >= 1_000_000
     ? by({
-        honest: ["Whatever happened, we hope it was worth it!", () => `That's ${inThings(amount, "big")} in 24 hours!`],
+        honest: ["Whatever happened, we hope it was worth it!", () => `That's ${inThings(amount, "big")} in 24 hours!`, "Caught in 4K by your bank statement."],
         soft: ["Big days happen. We hope it was a good one!"],
-        roast: ["Your bank app needed a minute to recover.", "Who hurt you that day?"],
+        roast: ["Your bank app needed a minute to recover.", "Who hurt you that day?", "Minus 1000 aura for that day.", "Chat, is this real?"],
         pidgin: ["Wetin happen that day sef?", "That day, money no get brake!"],
       })
     : by({
         honest: ["Big day, small damage.", () => `That's ${inThings(amount, "food")} in one day!`],
         soft: ["Even your biggest day was gentle."],
-        roast: ["Your 'big day' is cute.", "That's it? We expected chaos."],
+        roast: ["Your 'big day' is cute.", "That's it? We expected chaos.", "It's giving… mid."],
         pidgin: ["Na enjoyment you take am, abi?"],
       }));
 
 export const biggestMonth = (month: string, amount: number) =>
   `was your most expensive month: ${naira(amount)}. ` +
   by({
-    honest: [`${month} did not come to play!`, () => `That's ${inThings(amount, "big")} in one month!`],
+    honest: [`${month} did not come to play!`, () => `That's ${inThings(amount, "big")} in one month!`, `${month} was giving main character.`],
     soft: [`${month} was a big month, and you got through it!`],
-    roast: [`${month}, why?!`, `${month} took your money and didn't say thank you.`],
+    roast: [`${month}, why?!`, `${month} took your money and didn't say thank you.`, `${month} said 'let him cook', and you cooked your account.`],
     pidgin: [`${month} carry your money go!`, `${month} no dey play at all!`],
   });
 
 export const food = (amount: number) =>
   `went on food. That's ${inThings(amount, "food")}! ` +
   by({
-    honest: ["Your stomach ran this economy.", "Mama Put should name a dish after you.", "You ate good. Literally!"],
+    honest: ["Your stomach ran this economy.", "Mama Put should name a dish after you.", "You ate good. Literally!", "Your belle ate and left no crumbs.", "Foodie era: activated. Clock it!"],
     soft: ["You fed yourself well. That's self-care!"],
-    roast: ["Your kitchen is just for decoration.", "Cooking is free, you know."],
+    roast: ["Your kitchen is just for decoration.", "Cooking is free, you know.", "Touch a pot, bestie.", "Delulu if you think you cook."],
     pidgin: ["Your belle is fully sponsored!", "Mama Put go miss you if you comot Lagos."],
   });
 
 export const charges = (amount: number, interest: number, accounts: number) =>
   `quietly went to your ${accounts === 1 ? "bank" : "banks"}: stamp duty, VAT, SMS alerts, transfer fees. ` +
   (amount >= 100
-    ? `That's ${inThings(amount, "small")} ` + pick(["you'll never see again!", "gone, just like that!", "the bank quietly chopped!"])
+    ? `That's ${inThings(amount, "small")} ` + pick(["you'll never see again!", "gone, just like that!", "the bank quietly ate!", "the bank ate and left no crumbs!"])
     : "Small, but it adds up.") +
   (interest > amount
     ? pick([" But your savings earned more than that in interest. You won this round!", " But your interest paid it all back. Who's laughing now?"])
@@ -275,11 +278,11 @@ export const roughly = (amount: number) => Number(amount.toPrecision(2));
 // Reactions to a guess. `n` (the slide number) picks one, so the same line doesn't come back every time.
 const SPOT_ON = [
   "Spot on! You know your money.", "Exactly right! Are you secretly an accountant?", "Bullseye! Nothing escapes you.",
-  "Correct! Your bank should hire you.",
+  "Correct! Your bank should hire you.", "You ate. No crumbs.", "Clock it! You knew all along.",
 ];
 const TOO_LOW_BY: Partial<Record<Tone, string[]>> = {
   soft: ["It's a bit more, and that's okay.", "A little higher, but you're fine!"],
-  roast: ["Delusional. It's way more.", "You've been lying to yourself.", "Not even close. It's higher!"],
+  roast: ["Delusional. It's way more.", "Delulu is not the solulu. It's higher!", "You've been lying to yourself.", "Not even close. It's higher!"],
   pidgin: ["E pass that one o!", "Hold body, e high pass am!"],
 };
 const TOO_HIGH_BY: Partial<Record<Tone, string[]>> = {
@@ -289,9 +292,9 @@ const TOO_HIGH_BY: Partial<Record<Tone, string[]>> = {
 };
 const TOO_LOW = [
   "Reality hit harder.", "Ehn, sit down for this one.", "Your bank app has been keeping secrets.", "Oh dear. It's more!",
-  "Hold your chest. It's higher!", "Who has been spending your money?!",
+  "Hold your chest. It's higher!", "Who has been spending your money?!", "Chat, it's higher.",
 ];
-const TOO_HIGH = ["Not as bad as you feared!", "Relax, it's less. Small win!", "You expected worse. Breathe!", "Better than you thought. Enjoy it!"];
+const TOO_HIGH = ["Not that deep, bestie. It's less!", "Not as bad as you feared!", "Relax, it's less. Small win!", "You expected worse. Breathe!", "Better than you thought. Enjoy it!"];
 const WRONG_PERSON = ["took the crown.", "collected more. Surprise!", "quietly beat them to it.", "was the real winner!"];
 const one = (lines: string[], n: number) => lines[n % lines.length];
 const first = (name: string) => name.split(" ")[0];
@@ -299,7 +302,7 @@ const first = (name: string) => name.split(" ")[0];
 export const guessResult = (picked: number, answer: number, n: number) =>
   picked === roughly(answer)
     ? one(SPOT_ON, n)
-    : `You guessed ${compact(picked)}. ${one(picked < answer ? (TOO_LOW_BY[tone] ?? TOO_LOW) : (TOO_HIGH_BY[tone] ?? TOO_HIGH), n)}`;
+    : `You guessed ${compact(picked)}.${sixSeven(picked / 10 ** Math.floor(Math.log10(Math.max(picked, 1)) - 1))} ${one(picked < answer ? (TOO_LOW_BY[tone] ?? TOO_LOW) : (TOO_HIGH_BY[tone] ?? TOO_HIGH), n)}`;
 
 export const personResult = (picked: string, answer: string, n: number) =>
   picked === answer ? one(SPOT_ON, n) : `Not ${first(picked)}! ${first(answer)} ${one(WRONG_PERSON, n)}`;
@@ -320,24 +323,24 @@ export const SPOTLIGHTS: Record<string, (amount: number) => string> = {
     pick(["NEPA, you're welcome!", "Your meter ate well this year!", () => `You could have bought ${inThings(amount, "food")} with that!`]),
   "Airtime & data": (amount) =>
     "went on airtime and data. " +
-    pick([() => `That's ${inThings(amount, "data")}! Scrolling isn't free.`, "Your network provider loves you!", "Staying online is a lifestyle!"]),
+    pick([() => `That's ${inThings(amount, "data")}! Scrolling isn't free.`, "Your network provider loves you!", "Staying online is a lifestyle!", "Chronically online, and paying for it."]),
   "TV & subscriptions": () =>
     "went on TV and subscriptions. " +
-    pick(["Netflix, DStv, Spotify… they all ate!", "Your remote control is fully funded!", "Auto-renew said thank you!"]),
+    pick(["Netflix, DStv, Spotify… they all ate!", "Your remote control is fully funded!", "Auto-renew said thank you!", "Binge era never ended, fr."]),
   Transport: (amount) =>
-    "went on getting around. " + pick([() => `That's ${inThings(amount, "rides")}!`, "Lagos traffic charged you rent!", "Your feet thank you!"]),
+    "went on getting around. " + pick([() => `That's ${inThings(amount, "rides")}!`, "Lagos traffic charged you rent!", "Your feet thank you!", "Uber lives rent-free in your head."]),
   "Online shopping": () =>
     "went on online shopping. " +
-    pick(["Dispatch riders know your gate by now!", "Add to cart, checkout, repeat!", "Your doorbell works overtime!"]),
+    pick(["Dispatch riders know your gate by now!", "Add to cart, checkout, repeat!", "Your doorbell works overtime!", "Add-to-cart is your love language. Clock it!"]),
   "Cash withdrawal": () =>
     "came out as cash. " + pick(["Where did it go? Only you know!", "Cash no dey tell story!", "The ATM was your best friend!"]),
   Gifts: () =>
     "went on gifts. " + pick(["Everybody's birthday was your business!", "Generous! People are lucky to know you.", "Santa who?"]),
   "Church & giving": () =>
-    "went to church and giving. " + pick(["Heaven has your receipts!", "Your blessings are loading!", "Cheerful giver of the year!"]),
+    "went to church and giving. " + pick(["Heaven has your receipts!", "Your blessings are loading!", "Cheerful giver of the year!", "Blessings on God, no cap."]),
   Family: () => "went to family. " + pick(["That's love!", "Family first, always!", "Upkeep: delivered!"]),
   "Looking good": () =>
-    "went on looking good. " + pick(["The drip wasn't free!", "Owambe-ready all year!", "Looking expensive, because it was!"]),
+    "went on looking good. " + pick(["The drip wasn't free!", "Owambe-ready all year!", "Looking expensive, because it was!", "Slay budget: unlimited. Periodt!"]),
 };
 
 // Big Nigerian brands that get their own slide (names come from MERCHANTS in backend/wrapped.py)
@@ -359,7 +362,7 @@ export const MERCHANT_LINES: Record<string, (times: number) => string> = {
     `went to Chowdeck in ${plural(times, "order")}. ` +
     pick(["Your rider knows your gate colour!", "Who needs a kitchen anyway?", "Chowdeck should give you shares!"]),
   "Bokku Mart": (times) =>
-    `went to Bokku Mart in ${plural(times, "trip")}. ` + pick(["Cheap cheap adds up!", "Bokku! is your second home.", "Discount warrior!"]),
+    `went to Bokku Mart in ${plural(times, "trip")}. ` + pick(["Cheap cheap adds up!", "Bokku! is your second home.", "Discount warrior!", "Bokku era. Clock it!"]),
   Glovo: (times) => `went to Glovo in ${plural(times, "order")}. ` + pick(["Who needs a kitchen?", "Glovo riders know your name!"]),
   Konga: (times) => `went to Konga in ${plural(times, "order")}. ` + pick(["Your doorbell is tired!", "Konga came through, again and again!"]),
   Jumia: (times) =>
@@ -367,7 +370,7 @@ export const MERCHANT_LINES: Record<string, (times: number) => string> = {
   "Spar Market": (times) =>
     `went to Spar in ${plural(times, "trip")}. ` +
     pick(["You came for bread, left with a full trolley!", "Spar trolley pusher of the year!"]),
-  "Domino's": (times) => `went to Domino's in ${plural(times, "order")}. ` + pick(["Pizza is a food group now!", "Extra cheese, extra spending!"]),
+  "Domino's": (times) => `went to Domino's in ${plural(times, "order")}. ` + pick(["Pizza is a food group now!", "Extra cheese, extra spending!", "Pizza rent-free in your head."]),
   KFC: (times) =>
     `went to KFC in ${plural(times, "order")}. ` +
     pick(["Your Streetwise combo is basically a subscription!", "Finger lickin' spending!"]),
@@ -394,16 +397,16 @@ export const MERCHANT_LINES: Record<string, (times: number) => string> = {
 // Each line follows the slide's big text.
 
 export const payday = (days: number) =>
-  "is how long your pay lasts: from payday until 90% of it is spent. " +
+  "is how long your pay lasts: from payday until 90% of it is spent." + sixSeven(days) + " " +
   (days <= 10
     ? by({
-        honest: ["Payday to broke-day in record time!", "Your salary has commitment issues."],
+        honest: ["Payday to broke-day in record time!", "Your salary has commitment issues.", "Salary said 'it's giving goodbye'."],
         soft: ["It goes fast, but it goes to things that matter."],
-        roast: ["Your salary enters and exits like a guest at an owambe.", "Your account is basically a waiting room."],
+        roast: ["Your salary enters and exits like a guest at an owambe.", "Your account is basically a waiting room.", "Broke by the weekend. Clock it!", "Your salary ghosted you, bestie."],
         pidgin: ["Salary land, salary japa!", "Money enter, money waka."],
       })
     : by({
-        honest: ["Your pay stretches. Budget boss!"],
+        honest: ["Your pay stretches. Budget boss!", "Budget slay. No notes."],
         soft: ["You make it last. That's discipline!"],
         roast: ["Okay, budget police. Relax small."],
         pidgin: ["You sabi manage money o!"],
@@ -414,7 +417,7 @@ export const nightOwl = (times: number) =>
   by({
     honest: ["What are you buying at that hour?", "The night is young, and so is your spending."],
     soft: ["Late nights happen. We get it."],
-    roast: ["Nothing good is bought after midnight.", "Insomnia, but make it expensive."],
+    roast: ["Nothing good is bought after midnight.", "Insomnia, but make it expensive.", "Midnight checkout? That's a red flag, bestie.", "Sleep is free. Just saying."],
     pidgin: ["Na night you dey do your shopping?", "Night crawler with alert!"],
   });
 
@@ -436,28 +439,28 @@ export const peakHour = (times: number) =>
     pidgin: ["That time na your spending o'clock!"],
   });
 
-export const noSpend = () =>
-  "without spending from these accounts. " +
+export const noSpend = (days: number) =>
+  `without spending from these accounts.${sixSeven(days)} ` +
   by({
     honest: ["Discipline! Or were you travelling?", "Your wallet had a holiday."],
     soft: ["A quiet stretch. Your wallet thanks you!"],
-    roast: ["Were you broke, or just hiding?", "Even your bank was worried."],
+    roast: ["Were you broke, or just hiding?", "Even your bank was worried.", "Hibernation arc. We clock it."],
     pidgin: ["You hold your money tight like say na sweet!", "Your wallet rest small."],
   });
 
-export const airtimeStreak = () =>
-  "in a row buying airtime or data. " +
+export const airtimeStreak = (days: number) =>
+  `in a row buying airtime or data.${sixSeven(days)} ` +
   by({
     honest: ["Recharge, repeat.", "Ever considered a monthly plan?"],
     soft: ["Staying connected matters!"],
-    roast: ["Have you heard of a monthly plan?", "₦200 at a time, like it's a lifestyle."],
+    roast: ["Have you heard of a monthly plan?", "₦200 at a time, like it's a lifestyle.", "Chronically online on a ₦200 budget. It's giving survival."],
     pidgin: ["Data finish, buy am again. Every day!", "Na small small you dey recharge."],
   });
 
 export const favouriteDay = (day: string, amount: number) =>
   `are when your money moves most: ${naira(amount)} this year. ` +
   by({
-    honest: [`${day} said: let's spend!`, `${day}s hit different. So does the debit alert.`],
+    honest: [`${day} said: let's spend!`, `${day}s hit different. So does the debit alert.`, `${day}s are your whole personality. Clock it!`],
     soft: [`${day}s are your treat days.`],
     roast: [`${day} is your wallet's worst enemy.`],
     pidgin: [`Every ${day}, money must comot!`],
@@ -468,14 +471,14 @@ export const holiday = (name: string, ratio: number) =>
   by({
     honest: name === "Detty December" ? ["Detty December is undefeated.", "December said: enjoy, January will handle it."] : ["The holidays hit your account.", "Season of celebrating. And spending."],
     soft: ["Celebrations deserve it!"],
-    roast: ["Festive season? More like festive bleeding.", "Your account did not celebrate."],
+    roast: ["Festive season? More like festive bleeding.", "Your account did not celebrate.", "Your account said 'not the vibe'."],
     pidgin: ["Enjoyment no get budget!", "Owambe spirit catch your account."],
   });
 
 export const circle = () =>
   "got money from you this year. " +
   by({
-    honest: ["That's a whole community.", "You're basically a mini bank."],
+    honest: ["That's a whole community.", "You're basically a mini bank.", "Main character with a whole cast."],
     soft: ["You show up for a lot of people. That's beautiful."],
     roast: ["Everyone has your account number, apparently.", "Are you running for office?"],
     pidgin: ["Na you be the people's bank!", "Everybody don collect from you."],
@@ -486,7 +489,7 @@ export const smallOften = (times: number, amount: number) =>
   by({
     honest: ["Little drops make an ocean.", "Small amounts, big loyalty."],
     soft: ["Little gestures add up!"],
-    roast: ["₦2k at a time, all year. They have you on subscription.", "They know exactly when to message."],
+    roast: ["₦2k at a time, all year. They have you on subscription.", "They know exactly when to message.", "They clocked you as the soft touch. Clock it back!"],
     pidgin: ["Small small, e don turn big money!", "Them know say you no dey say no."],
   });
 
@@ -522,8 +525,8 @@ export const betting = (staked: number, won: number) =>
         pidgin: ["OGBAFIA! Money don go.", "Na tomorrow you go win, abi?"],
       });
 
-export const smallChange = (amount: number, fees: number) =>
-  `payments under ₦500, ${naira(amount)} altogether. ` +
+export const smallChange = (times: number, amount: number, fees: number) =>
+  `payments under ₦500, ${naira(amount)} altogether.${sixSeven(times)} ` +
   (fees > 0 ? `Stamp duty and SMS alerts quietly took another ${naira(fees)}. ` : "") +
   by({
     honest: ["Small change, big habit."],

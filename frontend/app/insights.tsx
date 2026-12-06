@@ -38,9 +38,9 @@ export function insightSlide(i: Insight, brands: Record<string, string[]>): Slid
     case "peak_hour":
       return { colors: "bg-night text-paper", tag: "DR", alert: `${naira(i.amount)} · your busiest hour`, big: clock(i.hour), sub: say.peakHour(i.times) };
     case "no_spend_streak":
-      return { colors: "bg-credit text-paper", alert: `${short(i.from)} – ${short(i.to)} · no spending`, big: `${i.days} days`, sub: say.noSpend() };
+      return { colors: "bg-credit text-paper", alert: `${short(i.from)} – ${short(i.to)} · no spending`, big: `${i.days} days`, sub: say.noSpend(i.days) };
     case "airtime_streak":
-      return { colors: "bg-paper text-ink", tag: "DR", alert: `From ${short(i.from)} · airtime and data`, big: `${i.days} days`, icons: brands["Airtime & data"], sub: say.airtimeStreak() };
+      return { colors: "bg-paper text-ink", tag: "DR", alert: `From ${short(i.from)} · airtime and data`, big: `${i.days} days`, icons: brands["Airtime & data"], sub: say.airtimeStreak(i.days) };
     case "favourite_day":
       return { colors: "bg-debit text-paper", tag: "DR", alert: `${i.share}% of your spending`, big: `${i.day}s`, sub: say.favouriteDay(i.day, i.amount) };
     case "holiday":
@@ -59,7 +59,7 @@ export function insightSlide(i: Insight, brands: Record<string, string[]>): Slid
         guess: "How much do you think you staked on bets?", icons: brands["Betting"], sub: say.betting(i.staked, i.won),
       };
     case "small_change":
-      return { colors: "bg-paper text-ink", tag: "DR", alert: `${naira(i.amount)} · under ₦500 each`, big: i.times.toLocaleString(), sub: say.smallChange(i.amount, i.stamp_duty + i.sms) };
+      return { colors: "bg-paper text-ink", tag: "DR", alert: `${naira(i.amount)} · under ₦500 each`, big: i.times.toLocaleString(), sub: say.smallChange(i.times, i.amount, i.stamp_duty + i.sms) };
     case "firsts_lasts":
       return {
         colors: "bg-marker text-ink", alert: "Your first and last payments", big: "First & last",

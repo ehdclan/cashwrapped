@@ -388,11 +388,11 @@ function Reveal({ slide, picked, n }: { slide: Slide; picked?: Pick; n: number }
   return (
     <motion.div variants={lines} initial="hidden" animate="show" className="flex flex-1 flex-col justify-center">
       {slide.icons?.some((name) => ICONS[name]) && (
-        <motion.div variants={lines} className="mb-6 flex gap-3">
+        <motion.div variants={lines} className="mb-6 flex flex-wrap gap-4">
           {slide.icons.filter((name) => ICONS[name]).map((name) => (
             <motion.div key={name} variants={popIn}>
-              <Image src={ICONS[name]} alt={name} width={64} height={64} unoptimized
-                className="size-12 rounded-xl bg-white object-contain shadow-lg md:size-16" />
+              <Image src={ICONS[name]} alt={name} width={112} height={112} unoptimized
+                className="size-20 rounded-2xl bg-white object-contain shadow-xl md:size-28" />
             </motion.div>
           ))}
         </motion.div>
