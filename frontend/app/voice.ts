@@ -274,6 +274,19 @@ export const SPOTLIGHTS: Record<string, (amount: number) => string> = {
 };
 
 // Big Nigerian brands that get their own slide (names come from MERCHANTS in backend/wrapped.py)
+// 2026's blockbusters: Spider-Man: Brand New Day and The Odyssey packed cinemas
+function cinema(name: string) {
+  return (times: number) =>
+    `went to ${name} ${plural(times, "time")}. ` +
+    pick([
+      "Spider-Man: Brand New Day, then The Odyssey. You did the summer properly!",
+      "Your spidey sense said: buy the large popcorn.",
+      "The Odyssey was three hours. Your popcorn lasted ten minutes.",
+      "Nolan, Spidey, and you in the middle seat!",
+      "Popcorn budget is a lifestyle!",
+    ]);
+}
+
 export const MERCHANT_LINES: Record<string, (times: number) => string> = {
   Chowdeck: (times) =>
     `went to Chowdeck in ${plural(times, "order")}. ` +
@@ -291,4 +304,15 @@ export const MERCHANT_LINES: Record<string, (times: number) => string> = {
   KFC: (times) =>
     `went to KFC in ${plural(times, "order")}. ` +
     pick(["Your Streetwise combo is basically a subscription!", "Finger lickin' spending!"]),
+  Jendol: (times) => `went to Jendol in ${plural(times, "trip")}. ` + pick(["Ikorodu's finest!", "Jendol staff should greet you by name!"]),
+  Ebeano: (times) => `went to Ebeano in ${plural(times, "trip")}. ` + pick(["Lekki shopping bags everywhere!", "Ebeano loyalty card on fire!"]),
+  Shoprite: (times) => `went to Shoprite in ${plural(times, "trip")}. ` + pick(["You came for one thing...", "Mall rat certified!"]),
+  // Includes Pie Express: Food Concepts owns both, and its name often shows instead
+  "Chicken Republic": (times) =>
+    `went to Chicken Republic and Pie Express in ${plural(times, "order")}. ` +
+    pick(["Refuel meal enjoyer!", "Citizen of the Republic!", "Chicken in one hand, meat pie in the other!"]),
+  Filmhouse: cinema("Filmhouse"),
+  "Genesis Cinemas": cinema("Genesis"),
+  Silverbird: cinema("Silverbird"),
+  NNPC: (times) => `went to NNPC ${plural(times, "time")}. ` + pick(["Fuel price no fit stop you!", "Your car drinks better than you!"]),
 };

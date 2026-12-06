@@ -29,7 +29,23 @@ PERSONALITIES = {
 }
 
 # Big Nigerian brands that get their own slide when they show up in a statement
-MERCHANTS = {"Chowdeck": "CHOWDECK", "Bokku Mart": "BOKKU", "Glovo": "GLOVO", "Konga": "KONGA", "Jumia": "JUMIA", "Spar Market": r"SPAR(?!KLE)", "Domino's": "DOMINO", "KFC": r"\bKFC\b"}
+MERCHANTS = {
+    # Delivery and online shops
+    "Chowdeck": "CHOWDECK", "Glovo": "GLOVO", "Heyfood": "HEYFOOD", "Konga": "KONGA", "Jumia": "JUMIA",
+    # Supermarkets
+    "Bokku Mart": "BOKKU", "Spar Market": r"SPAR(?!KLE)", "Shoprite": "SHOPRITE", "Jendol": "JENDOL",
+    "Ebeano": "EBEANO", "Justrite": "JUSTRITE", "Hubmart": "HUBMART", "Market Square": "MARKET ?SQUARE",
+    # Fast food
+    "Domino's": "DOMINO", "KFC": r"\bKFC\b", "Chicken Republic": "CHICKEN ?REP|PIE ?EXPRESS|FOOD ?CONCEPTS",  # Food Concepts owns both, and often shows instead
+    "Kilimanjaro": "KILIMANJARO",
+    "Sweet Sensation": "SWEET ?SENSATION", "Tantalizers": "TANTALI[SZ]ER", "Cold Stone": "COLD ?STONE",
+    # Cinemas
+    "Filmhouse": "FILMHOUSE", "Genesis Cinemas": "GENESIS (CINEMA|DELUXE)", "Silverbird": "SILVERBIRD",
+    # Pharmacies
+    "HealthPlus": "HEALTH ?PLUS", "MedPlus": "MEDPLUS",
+    # Fuel
+    "TotalEnergies": "TOTALENERGIES", "Mobil": r"MOBIL(?!E)", "NNPC": "NNPC", "Conoil": "CONOIL",
+}
 
 # Brands whose logos go on a category's slide when your payments in that category mention them.
 # Patterns only run on that category's payments, so loose ones like "MTN" are safe ("AIRTIMEALATMTN").
