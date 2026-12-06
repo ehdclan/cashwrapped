@@ -5,7 +5,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 
 import { Balloons, confettiBurst, Food, Notes } from "./effects";
-import { buzz, PARTY, TICK } from "./haptics";
+import { buzz, PARTY, Switch, Tick, TICK } from "./haptics";
 import SharePicker from "./share";
 import * as say from "./voice";
 import { compact, naira } from "./voice";
@@ -334,9 +334,10 @@ function Question({ slide, onPick }: { slide: Slide; onPick: (choice: Pick) => v
             whileHover={{ scale: 1.04 }}
             whileTap={{ scale: 0.92 }}
             onClick={() => onPick(choice)}
-            className="rounded-full border-2 border-current px-4 py-3 font-mono text-lg font-semibold focus-visible:outline-4 focus-visible:outline-offset-2"
+            className="relative rounded-full border-2 border-current px-4 py-3 font-mono text-lg font-semibold focus-visible:outline-4 focus-visible:outline-offset-2"
           >
             {typeof choice === "number" ? compact(choice) : choice}
+            <Tick />
           </motion.button>
         ))}
       </motion.div>
@@ -589,7 +590,7 @@ export default function Slides({ data, people, accounts, onRestart }: SlidesProp
         aria-live="polite"
       >
         <AnimatePresence custom={direction}>
-          <motion.div
+          <motion.label
             key={index}
             custom={direction}
             variants={pages}
@@ -613,8 +614,9 @@ export default function Slides({ data, people, accounts, onRestart }: SlidesProp
               go(info.point.x - box.left < box.width / 3 ? -1 : 1);
             }}
           >
+            <Switch />
             <SlideFrame slide={slides[index]} n={slides.slice(0, index).filter((s) => s.guess).length} picked={guesses[index]} onPick={pick} onRestart={onRestart} onShare={() => setSharing(true)} />
-          </motion.div>
+          </motion.label>
         </AnimatePresence>
 
         {/* Progress, like stories */}
