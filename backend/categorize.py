@@ -15,11 +15,11 @@ CATEGORIES = {
     "TV & subscriptions": r"^TV\b|DSTV|GOTV|STARTIMES|SHOWMAX|NETFLIX|SPOTIFY|YOUTUBE|APPLE\.COM",
     "Airtime & data": r"Airtime|Mobile Data",
     "Bills": r"^Bills|SPECTRANET|STARLINK|\bWATER\b",
-    "Food": r"CHOWDECK|GLOVO|HEYFOOD|CHICKEN ?REP|PIE ?EXPRESS|FOOD ?CONCEPTS|\bKFC\b|DOMINO|BOKKU|KILIMANJARO|SWEET ?SENSATION|"
+    "Food": r"CHOWDECK|GLOVO|HEYFOOD|CHICKEN ?REP|PIE ?EXPRESS|FOOD ?CONCEPTS|\bKFC\b|DOMINO|BOKKU|ATREOS|KILIMANJARO|SWEET ?SENSATION|"
             r"TANTALI[SZ]ER|COLD ?STONE|MEGA ?CHICKEN|TASTEE|MR\.? ?BIGG|BURGER ?KING|CAFE ?NEO|\bTHE ?PLACE\b|YAKOYO|BUKKA ?HUT|"
             r"OFADA ?BOY|SHITTA",
-    "Transport": r"\bUBER\b|\bBOLT\b|INDRIVE",
-    "Online shopping": r"JUMIA|KONGA|TEMU|ALIEXPRESS|Third-Party Merchant|PAYSTACK|FLUTTERWAVE|Monnify",
+    "Transport": r"\bUBER\b|\bBOLT\b|INDRIVE|SHUTTLERS",
+    "Online shopping": r"JUMIA|KONGA|\bTEMU\b|ALI ?EXPRESS|Third-Party Merchant|PAYSTACK|FLUTTERWAVE|Monnify",
     "Card": r"Card Payment|WEB PYMT|WEB PUR|POS PURCHASE",
     "Cash withdrawal": r"^CASH|\bATM\b",
     "Transfers": r"Transfer|NIP|Transfer to POS|\bTRF\b",

@@ -33,8 +33,10 @@ PERSONALITIES = {
 MERCHANTS = {
     # Delivery and online shops
     "Chowdeck": "CHOWDECK", "Glovo": "GLOVO", "Heyfood": "HEYFOOD", "Konga": "KONGA", "Jumia": "JUMIA",
+    "Temu": r"\bTEMU\b", "AliExpress": "ALI ?EXPRESS",
     # Supermarkets
-    "Bokku Mart": "BOKKU", "Spar Market": r"SPAR(?!KLE)", "Shoprite": "SHOPRITE", "Jendol": "JENDOL",
+    "Bokku Mart": "BOKKU|ATREOS",  # Atreos runs Bokku, and its name often shows instead
+    "Spar Market": r"SPAR(?!KLE)", "Shoprite": "SHOPRITE", "Jendol": "JENDOL",
     "Ebeano": "EBEANO", "Justrite": "JUSTRITE", "Hubmart": "HUBMART", "Market Square": "MARKET ?SQUARE",
     # Fast food
     "Domino's": "DOMINO", "KFC": r"\bKFC\b", "Chicken Republic": "CHICKEN ?REP|PIE ?EXPRESS|FOOD ?CONCEPTS",  # Food Concepts owns both, and often shows instead
@@ -57,7 +59,7 @@ MERCHANTS = {
 CATEGORY_BRANDS = {
     "Airtime & data": {"MTN": "MTN", "Airtel": "AIRTEL", "Glo": r"GLO(?!BAL)"},
     "TV & subscriptions": {"DStv": "DSTV", "GOtv": "GOTV", "Netflix": "NETFLIX", "Spotify": "SPOTIFY"},
-    "Transport": {"Uber": "UBER", "Bolt": r"\bBOLT\b", "inDrive": "INDRIVE"},
+    "Transport": {"Uber": "UBER", "Bolt": r"\bBOLT\b", "inDrive": "INDRIVE", "Shuttlers": "SHUTTLERS"},
     "Betting": {"SportyBet": "SPORTY", "Bet9ja": "BET9JA", "BetKing": "BETKING"},
     "Electricity": {"Ikeja Electric": "IKEJA|IKEDC", "Eko Electricity": "EKEDC|EKO ELECTRIC"},
 }
