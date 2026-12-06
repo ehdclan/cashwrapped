@@ -26,8 +26,9 @@ export type Insight = { score: number } & (
 const short = (iso: string) => new Date(`${iso}T00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 const clock = (hour: number) => `${hour % 12 || 12}${hour < 12 ? "AM" : "PM"}`;
 
-/** brands: category -> brand names paid in it, for the app icons on the betting and airtime slides */
-export function insightSlide(i: Insight, brands: Record<string, string[]>): Slide {
+/** brands: category -> brand names paid in it, for the app icons on the betting and airtime slides.
+ *  accounts: how many statements were uploaded, for "account" or "accounts". */
+export function insightSlide(i: Insight, brands: Record<string, string[]>, accounts: number): Slide {
   switch (i.kind) {
     case "payday":
       return { colors: "bg-credit text-paper", tag: "CR", alert: "Payday", big: `${i.days} days`, sub: say.payday(i.days) };
@@ -38,7 +39,7 @@ export function insightSlide(i: Insight, brands: Record<string, string[]>): Slid
     case "peak_hour":
       return { colors: "bg-night text-paper", tag: "DR", alert: `${naira(i.amount)} · your busiest hour`, big: clock(i.hour), sub: say.peakHour(i.times) };
     case "no_spend_streak":
-      return { colors: "bg-credit text-paper", alert: `${short(i.from)} – ${short(i.to)} · no spending`, big: `${i.days} days`, sub: say.noSpend(i.days) };
+      return { colors: "bg-credit text-paper", alert: `${short(i.from)} – ${short(i.to)} · no spending`, big: `${i.days} days`, sub: say.noSpend(i.days, accounts) };
     case "airtime_streak":
       return { colors: "bg-paper text-ink", tag: "DR", alert: `From ${short(i.from)} · airtime and data`, big: `${i.days} days`, icons: brands["Airtime & data"], sub: say.airtimeStreak(i.days) };
     case "favourite_day":

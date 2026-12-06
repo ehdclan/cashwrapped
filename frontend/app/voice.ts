@@ -446,8 +446,8 @@ export const peakHour = (times: number) =>
     pidgin: ["That time na your spending o'clock!"],
   });
 
-export const noSpend = (days: number) =>
-  `without spending from these accounts.${sixSeven(days)} ` +
+export const noSpend = (days: number, accounts: number) =>
+  `without spending from your ${accountWord(accounts)}.${sixSeven(days)} ` +
   by({
     honest: ["Discipline! Or were you travelling?", "Your wallet had a holiday."],
     soft: ["A quiet stretch. Your wallet thanks you!"],
