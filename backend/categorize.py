@@ -14,20 +14,22 @@ CATEGORIES = {
     "Electricity": r"Electricity|IKEDC|EKEDC|AEDC|PHED|IBEDC|EEDC|KEDCO",
     "TV & subscriptions": r"^TV\b|DSTV|GOTV|STARTIMES|SHOWMAX|NETFLIX|SPOTIFY|YOUTUBE|APPLE\.COM",
     "Airtime & data": r"Airtime|Mobile Data",
-    "Bills": r"^Bills|SPECTRANET|STARLINK|\bWATER\b",
+    "Bills": r"^Bills|SPECTRANET|STARLINK|WATER ?(?:CORP|BOARD)|LAWMA",
     "Food": r"CHOWDECK|GLOVO|HEYFOOD|CHICKEN ?REP|PIE ?EXPRESS|FOOD ?CONCEPTS|\bKFC\b|DOMINO|BOKKU|ATREOS|KILIMANJARO|SWEET ?SENSATION|"
             r"TANTALI[SZ]ER|COLD ?STONE|MEGA ?CHICKEN|TASTEE|MR\.? ?BIGG|BURGER ?KING|CAFE ?NEO|\bTHE ?PLACE\b|YAKOYO|BUKKA ?HUT|"
-            r"OFADA ?BOY|SHITTA",
+            r"OFADA ?BOY|SHITTA|"
+            # Supermarkets. SPAR is often glued to the branch ("SPARIKEJA"), so no \b after it, but not SPARE/SPARK/SPART
+            r"SHOPRITE|\bSPAR(?![EKRT])|JUSTRITE|EBEANO|HUBMART|MARKET ?SQUARE",
     "Transport": r"\bUBER\b|\bBOLT\b|INDRIVE|SHUTTLERS",
     "Online shopping": r"JUMIA|KONGA|\bTEMU\b|ALI ?EXPRESS|Third-Party Merchant|PAYSTACK|FLUTTERWAVE|Monnify",
-    "Card": r"Card Payment|WEB PYMT|WEB PUR|POS PURCHASE",
+    "Card": r"Card Payment|WEB PYMT|WEB PUR|POS PURCHASE|POS PYMT|ATM ?Bills ?PYMT",  # ATM Bills PYMT: card bills abroad
     "Cash withdrawal": r"^CASH(?!BOX)|\bATM\b",
     "Transfers": r"Transfer|NIP|Transfer to POS|\bTRF\b|^Send to|^Received from",
 }
 
 # Words people type in transfer notes. Checked against the note only, so a person named "Gift" isn't a gift.
 NOTE_CATEGORIES = {
-    "Food": r"food\w*|shawarma|parfait|cake|spag\w*|chicken|eggs?|amala|bread|beans|rice|suya|lunch|dinner|breakfast|drinks?|groceries|market|fruits?|snacks?",
+    "Food": r"food\w*|shawarma|parfait|cake|spag\w*|chicken|eggs?|amala|bread|beans|rice|suya|lunch|dinner|breakfast|drinks?|groceries|market|fruits?|snacks?|water",
     "Transport": r"transport|t ?fare|fare|cowry|keke|okada|fuel|petrol|bus|uber|bolt",
     "Rent & home": r"rent|house|cleaning|repairs?|fix|plumb\w*|electrician|inverter|solar|gas|installation",
     "Gifts": r"gifts?|birthday|bday|wedding|congrat\w*",
@@ -43,15 +45,31 @@ INTERNAL = (r"Withdrawal and Payment|Auto-save to OWealth|SafeBox|OWealth Deposi
             r"|CashBox Auto Save|^Add \S+ card$")
 
 
+# Money in from one of these is a refund, not a person paying you back
+BUSINESS = r"\b(?:LTD|LIMITED|PLC|ENTERPRISES?|VENTURES?|PAYSTACK|FLUTTERWAVE)\b"
+# Categories for spending. Money coming in under one of them is usually a person paying you back.
+SPENDING = ["Food", "Transport", "Online shopping", "TV & subscriptions", "Bills", "Electricity", "Airtime & data"]
+
+
 def categorize(owner, df):
     desc = df.description
+    # Card words are written by the bank, so on a transfer they're only looked for before the note:
+    # "outward transfer to X - card payment" is a transfer
+    transfer = desc.str.contains(CATEGORIES["Transfers"], case=False)
+    head = desc.where(~transfer, desc.str.replace(r"\s-\s.*$|\|[^|]*$", "", regex=True))
     df = df.assign(category=np.select(
-        [desc.str.contains(p, case=False) for p in CATEGORIES.values()], list(CATEGORIES), "Other"))
+        [(head if name == "Card" else desc).str.contains(p, case=False) for name, p in CATEGORIES.items()],
+        list(CATEGORIES), "Other"))
 
     # Who the money went to (name after "to") or came from (name after "from")
     sent_to = desc.str.extract(r"(?i)\bto\s+(.+?)(?:\s+from\b|\s*\||\s+-\s|$)")[0]
     got_from = desc.str.extract(r"(?i)\bfrom\s+(.+?)(?:\s*\||\s+-\s|$)")[0]
     df["party"] = sent_to.where(df.debit > 0, got_from).fillna("")
+
+    # A friend sending "spotify" money is paying you back, not a subscription. Refunds from companies keep their category.
+    paid_back = ((df.credit > 0) & transfer & df.category.isin(SPENDING)
+                 & ~desc.str.contains(r"REVERSAL|REFUND", case=False) & ~df.party.str.contains(BUSINESS, case=False))
+    df.loc[paid_back, "category"] = "Transfers"
 
     to_self = df.party.str.lower().apply(lambda party: all(w in party for w in owner.lower().split()))
     df["internal"] = (desc.str.contains(INTERNAL, case=False)

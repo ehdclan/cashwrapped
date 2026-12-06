@@ -68,6 +68,16 @@ words = unique.description.str.findall(r"[^\W\d_]{3,}")
 seen = Counter(w.lower() for ws in words for w in set(ws))
 unique["check"] = words.apply(lambda ws: any(seen[w.lower()] == 1 and not keep(w) and w != "PERSON" for w in ws))
 
+# Keep labels already fixed by hand: adding a statement or changing the rules shouldn't undo them
+KEY = ["bank", "direction", "description"]
+unique["fresh"] = True  # True: a row the last export didn't have, so nobody has checked its label yet
+if OUT.exists():
+    before = pd.read_csv(OUT).set_index(KEY).label
+    kept = before.reindex(pd.MultiIndex.from_frame(unique[KEY])).to_numpy()
+    unique["fresh"] = pd.isna(kept)
+    unique["label"] = unique.label.where(unique.fresh, kept)
+    print(f"Kept {(~unique.fresh).sum()} labels from the last export; {unique.fresh.sum()} rows are new")
+
 OUT.parent.mkdir(exist_ok=True)
 unique.to_csv(OUT, index=False)
 
