@@ -21,7 +21,7 @@ function ShareCard({ slide, footer, fullNames }: { slide: Slide; footer: string;
             ))}
           </div>
         )}
-        {slide.logo && <Image src={slide.logo} alt="" width={300} height={80} unoptimized className="mb-5 h-11 w-auto" />}
+        {slide.logo && <Image src={slide.logo} alt="" width={300} height={80} unoptimized className={`mb-5 w-auto ${slide.tallLogo ? "h-28" : "h-11"}`} />}
         <p className="flex items-center gap-2 font-mono text-[11px] tracking-wide uppercase">
           {slide.tag && <span className="border border-current px-1 font-semibold">{slide.tag}</span>}
           <span className="opacity-80">{slide.alert}</span>

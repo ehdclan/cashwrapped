@@ -94,3 +94,47 @@ export function Food() {
     </div>
   );
 }
+
+/** A dispatch rider (our own drawing) zooming across the bottom of the slide, box on the back, wheels spinning. */
+export function Rider() {
+  const wheel = (cx: number) => (
+    <motion.g animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 0.4, ease: "linear" }}>
+      <circle cx={cx} cy="80" r="12" fill="#1a1a1a" stroke="currentColor" strokeWidth="2" />
+      <circle cx={cx} cy="80" r="4" fill="#fafaf7" />
+      <line x1={cx - 9} y1="80" x2={cx + 9} y2="80" stroke="#fafaf7" strokeWidth="2" />
+    </motion.g>
+  );
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-[10%] overflow-hidden">
+      <motion.div
+        className="w-40 md:w-56"
+        animate={{ x: ["-45vw", "105vw"] }}
+        transition={{ duration: 3.2, repeat: Infinity, repeatDelay: 0.8, ease: "easeInOut" }}
+      >
+        <motion.svg viewBox="-20 0 170 96" animate={{ y: [0, -3, 0] }} transition={{ repeat: Infinity, duration: 0.3 }}>
+          {/* speed lines */}
+          {[48, 62, 76].map((y, i) => (
+            <motion.line key={y} x1="-18" x2="10" y1={y} y2={y} stroke="currentColor" strokeWidth="3" strokeLinecap="round"
+              animate={{ opacity: [0, 0.7, 0], x: [8, -6] }} transition={{ repeat: Infinity, duration: 0.5, delay: i * 0.15 }} />
+          ))}
+          {/* delivery box */}
+          <rect x="22" y="22" width="40" height="36" rx="4" fill="#ffd400" stroke="currentColor" strokeWidth="2" />
+          <line x1="22" y1="34" x2="62" y2="34" stroke="currentColor" strokeWidth="2" />
+          {/* scooter */}
+          <rect x="26" y="60" width="74" height="10" rx="5" fill="#c8102e" />
+          <line x1="98" y1="66" x2="116" y2="30" stroke="#c8102e" strokeWidth="6" strokeLinecap="round" />
+          <line x1="110" y1="30" x2="124" y2="28" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
+          <circle cx="120" cy="40" r="3.5" fill="#ffd400" />
+          {/* rider */}
+          <path d="M72 60 L92 62 L96 74" fill="none" stroke="#1f1d7a" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
+          <line x1="72" y1="58" x2="86" y2="30" stroke="#0a7d4f" strokeWidth="13" strokeLinecap="round" />
+          <line x1="88" y1="34" x2="112" y2="31" stroke="#8d5524" strokeWidth="5" strokeLinecap="round" />
+          <circle cx="90" cy="19" r="9" fill="#8d5524" />
+          <path d="M80 19 A10 10 0 0 1 100 19 Z" fill="#ffd400" stroke="currentColor" strokeWidth="1.5" />
+          {wheel(40)}
+          {wheel(114)}
+        </motion.svg>
+      </motion.div>
+    </div>
+  );
+}

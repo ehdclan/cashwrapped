@@ -4,7 +4,8 @@ import { AnimatePresence, motion, type Variants } from "motion/react";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 
-import { Balloons, confettiBurst, Food, Notes } from "./effects";
+import { Balloons, confettiBurst, Food, Notes, Rider } from "./effects";
+import { type Insight, insightSlide } from "./insights";
 import { buzz, PARTY, Switch, Tick, TICK } from "./haptics";
 import SharePicker from "./share";
 import * as say from "./voice";
@@ -32,6 +33,7 @@ export type WrappedData = {
   brands: Record<string, string[]>; // category -> brands paid in it, e.g. {"Airtime & data": ["MTN", "Airtel"]}
   banks: string[];                  // e.g. ["alat", "opay"]
   personality: string;
+  insights: Insight[];              // personal facts, most surprising first (see insights.tsx)
 };
 
 // One entry of the "people" list our API sends back (only the fields the slides use)
@@ -47,9 +49,10 @@ export type Slide = {
   guess?: string;          // when set, ask this first and reveal the slide after they pick
   options?: string[];      // names to pick from; without it, the choices are amounts near `amount`
   sub?: React.ReactNode;
-  effect?: "confetti" | "balloons" | "money-out" | "money-in" | "food";
+  effect?: "confetti" | "balloons" | "money-out" | "money-in" | "food" | "rider";
   receipt?: [string, string][]; // only on the final slide
   logo?: string;           // a brand's logo, shown above the alert line
+  tallLogo?: boolean;      // a portrait logo (Chicken Republic): shown taller so it stays readable
   icons?: string[];        // or a row of app icons (names from ICONS)
 };
 
@@ -58,7 +61,7 @@ const day = (iso: string, options: Intl.DateTimeFormatOptions) =>
 
 // Brand logos (used with permission, taken from each brand's own website) and slide colours they're readable on.
 // Chowdeck's and Konga's names are white, so they need a dark slide.
-const BRANDS: Record<string, { logo: string; colors: string }> = {
+const BRANDS: Record<string, { logo: string; colors: string; tall?: boolean }> = {
   Chowdeck: { logo: "/brands/chowdeck.svg", colors: "bg-[#0c513f] text-paper" }, // Chowdeck's own green
   "Bokku Mart": { logo: "/brands/bokku.png", colors: "bg-night text-paper" },
   Konga: { logo: "/brands/konga.png", colors: "bg-night text-paper" },
@@ -67,6 +70,7 @@ const BRANDS: Record<string, { logo: string; colors: string }> = {
   "Spar Market": { logo: "/brands/spar.png", colors: "bg-paper text-ink" },
   "Domino's": { logo: "/brands/dominos.png", colors: "bg-night text-paper" },
   KFC: { logo: "/brands/kfc.svg", colors: "bg-paper text-ink" },
+  "Chicken Republic": { logo: "/brands/chicken-republic.png", colors: "bg-[#ff0000] text-paper", tall: true }, // the logo's own red
 };
 
 // App icons (from each brand's own website) for category slides and the loading screen's alerts.
@@ -97,6 +101,11 @@ const CATEGORY_COLORS: Record<string, string> = { "Airtime & data": "bg-paper te
 // Spotlight slides take turns with these colours
 const TURNS = ["bg-night text-paper", "bg-debit text-paper", "bg-paper text-ink", "bg-credit text-paper", "bg-marker text-ink"];
 
+type Scored = [Slide, number]; // a slide and how surprising it is (0–1)
+
+// Besides the intro, money out, money in and the finale, only this many make it in: the most surprising ones
+const MAX_SLIDES = 12;
+
 export function buildSlides(w: WrappedData, people: PersonStats[], accounts: number): Slide[] {
   const period = `${day(w.from, { day: "numeric", month: "short" })} – ${day(w.to, { day: "numeric", month: "short", year: "numeric" })}`;
   const categories = Object.entries(w.spending_by_category).slice(0, 6);
@@ -104,16 +113,33 @@ export function buildSlides(w: WrappedData, people: PersonStats[], accounts: num
   const food = w.spending_by_category["Food"];
   const month = w.biggest_month.month.split(" ")[0];
   const topCategory = categories.find(([name]) => name !== "Transfers")?.[0];
+  const share = (amount: number) => amount / Math.max(w.total_spent, 1);
 
-  // Chowdeck, Bokku Mart, then betting, electricity, airtime... whichever show up
-  const spotlights: [string, number, string][] = [
-    ...Object.entries(w.merchants).map(([name, { amount, times }]): [string, number, string] =>
-      [name, amount, say.MERCHANT_LINES[name]?.(times) ?? `went to ${name}.`]),
-    ...Object.entries(say.SPOTLIGHTS)
-      .filter(([name]) => w.spending_by_category[name] > 0)
-      .slice(0, 6) // a story that runs too long loses people; SPOTLIGHTS is in priority order
-      .map(([name, line]): [string, number, string] => [name, w.spending_by_category[name], line(w.spending_by_category[name])]),
-  ];
+  // Chowdeck, Bokku Mart, then electricity, airtime... whichever show up. Busier ones score higher.
+  const spotlight = (name: string, amount: number, line: string, i: number): Slide => ({
+    colors: BRANDS[name]?.colors ?? CATEGORY_COLORS[name] ?? TURNS[i % TURNS.length],
+    logo: BRANDS[name]?.logo,
+    tallLogo: BRANDS[name]?.tall,
+    icons: w.brands[name],
+    tag: "DR",
+    alert: `${naira(amount, true)} · ${name}`,
+    big: naira(amount),
+    amount,
+    sub: line,
+    effect: name === "Online shopping" ? "rider" : undefined,
+  });
+  const merchants = Object.entries(w.merchants).map(([name, { amount, times }], i): Scored =>
+    [spotlight(name, amount, say.MERCHANT_LINES[name]?.(times) ?? `went to ${name}.`, i), 0.5 + Math.min(times / 40, 0.4)]);
+  const spotlights = Object.entries(say.SPOTLIGHTS)
+    .filter(([name]) => w.spending_by_category[name] > 0)
+    .map(([name, line], i): Scored => {
+      const amount = w.spending_by_category[name];
+      return [spotlight(name, amount, line(amount), merchants.length + i), 0.35 + Math.min(share(amount) * 2, 0.5)];
+    });
+
+  // The backend's insights of these kinds, as slides
+  const found = (...kinds: Insight["kind"][]): Scored[] =>
+    w.insights.filter((i) => kinds.includes(i.kind)).map((i) => [insightSlide(i, w.brands), i.score]);
 
   // Guess who: the real answer and the next people you sent the most to, in alphabetical order
   const top = w.top_person_sent?.name;
@@ -122,7 +148,8 @@ export function buildSlides(w: WrappedData, people: PersonStats[], accounts: num
     .slice(0, 4)
     .sort();
 
-  const slides: (Slide | false)[] = [
+  // Everyone gets these
+  const start: Slide[] = [
     {
       colors: "bg-night text-paper",
       alert: `CashWrapped · ${period}`,
@@ -149,7 +176,12 @@ export function buildSlides(w: WrappedData, people: PersonStats[], accounts: num
       sub: say.received(w.total_received - w.total_spent),
       effect: "money-in",
     },
-    {
+  ];
+
+  // These compete for a place, in story order
+  const pool: (Scored | false)[] = [
+    ...found("payday"),
+    [{
       colors: "bg-paper text-ink",
       tag: "DR",
       alert: "By category",
@@ -174,8 +206,8 @@ export function buildSlides(w: WrappedData, people: PersonStats[], accounts: num
           ))}
         </ul>
       ),
-    },
-    !!food && {
+    }, 0.6],
+    !!food && [{
       colors: "bg-marker text-ink",
       tag: "DR",
       alert: `${naira(food, true)} · food`,
@@ -184,18 +216,11 @@ export function buildSlides(w: WrappedData, people: PersonStats[], accounts: num
       guess: "How much do you think you spent on food?",
       sub: say.food(food),
       effect: "food",
-    },
-    ...spotlights.map(([name, amount, line], i): Slide => ({
-      colors: BRANDS[name]?.colors ?? CATEGORY_COLORS[name] ?? TURNS[i % TURNS.length],
-      logo: BRANDS[name]?.logo,
-      icons: w.brands[name],
-      tag: "DR",
-      alert: `${naira(amount, true)} · ${name}`,
-      big: naira(amount),
-      amount,
-      sub: line,
-    })),
-    !!w.top_person_sent && {
+    }, 0.4 + Math.min(share(food) * 3, 0.5)],
+    ...merchants,
+    ...spotlights,
+    ...found("betting", "holiday", "favourite_day", "night_owl", "early_bird", "peak_hour", "no_spend_streak", "airtime_streak", "small_change"),
+    !!w.top_person_sent && [{
       colors: "bg-night text-paper",
       tag: "DR",
       alert: `${naira(w.top_person_sent.amount, true)} · ${w.top_person_sent.times} transfers`,
@@ -204,8 +229,8 @@ export function buildSlides(w: WrappedData, people: PersonStats[], accounts: num
       guess: suspects.length > 1 ? "Who do you think got the most money from you?" : undefined,
       options: suspects,
       sub: say.topSent(w.top_person_sent.amount, w.top_person_sent.times),
-    },
-    !!w.top_person_received && {
+    }, 0.9],
+    !!w.top_person_received && [{
       colors: "bg-credit text-paper",
       tag: "CR",
       alert: `${naira(w.top_person_received.amount, true)} · ${w.top_person_received.times} transfers`,
@@ -213,23 +238,25 @@ export function buildSlides(w: WrappedData, people: PersonStats[], accounts: num
       firstName: w.top_person_received.name.split(" ")[0],
       sub: say.topReceived(w.top_person_received.amount, w.top_person_received.times),
       effect: "confetti",
-    },
-    {
+    }, 0.6],
+    ...found("every_month", "back_and_forth", "small_often", "circle"),
+    [{
       colors: "bg-marker text-ink",
       tag: "DR",
       alert: `${naira(w.biggest_day.amount, true)} · biggest day`,
       big: day(w.biggest_day.date, { weekday: "short", day: "numeric", month: "short" }),
       sub: say.biggestDay(w.biggest_day.amount),
       effect: "money-out",
-    },
-    {
+    }, 0.45],
+    [{
       colors: "bg-debit text-paper",
       tag: "DR",
       alert: `${naira(w.biggest_month.amount, true)} · ${w.biggest_month.month}`,
       big: month,
       sub: say.biggestMonth(month, w.biggest_month.amount),
-    },
-    {
+    }, 0.4],
+    ...found("one_off", "firsts_lasts"),
+    [{
       colors: "bg-paper text-ink",
       tag: "DR",
       alert: `${naira(w.bank_charges, true)} · bank charges`,
@@ -239,31 +266,38 @@ export function buildSlides(w: WrappedData, people: PersonStats[], accounts: num
       guess: w.bank_charges > 0 ? `How much do you think your ${accounts === 1 ? "bank" : "banks"} charged you?` : undefined,
       sub: say.charges(w.bank_charges, w.interest_earned, accounts),
       effect: w.interest_earned > w.bank_charges ? "confetti" : undefined,
-    },
-    !!w.favourite_note && {
+    }, 0.55],
+    !!w.favourite_note && [{
       colors: "bg-marker text-ink",
       alert: "Your transfer notes",
       big: `“${w.favourite_note.word}”`,
       sub: say.note(w.favourite_note.word, w.favourite_note.times),
-    },
-    {
-      colors: "bg-night text-paper",
-      alert: "Your money personality",
-      big: w.personality,
-      sub: say.tagline(w.personality),
-      receipt: [
-        ["Money out", naira(w.total_spent)],
-        ["Money in", naira(w.total_received)],
-        ["Transactions", w.transactions.toLocaleString()],
-        ...(topCategory ? [["Top category", topCategory] as [string, string]] : []),
-        ["Biggest day", day(w.biggest_day.date, { day: "numeric", month: "short" })],
-        ...(w.top_person_sent ? [["Top person", w.top_person_sent.name.split(" ")[0]] as [string, string]] : []),
-        ...(w.favourite_note ? [["Fave note", `“${w.favourite_note.word}”`] as [string, string]] : []),
-        ["Bank charges", naira(w.bank_charges)],
-      ],
-    },
+    }, 0.3 + Math.min(w.favourite_note.times / 30, 0.6)],
   ];
-  return slides.filter((slide): slide is Slide => !!slide);
+
+  const finale: Slide = {
+    colors: "bg-night text-paper",
+    alert: "Your money personality",
+    big: w.personality,
+    sub: say.tagline(w.personality),
+    receipt: [
+      ["Money out", naira(w.total_spent)],
+      ["Money in", naira(w.total_received)],
+      ["Transactions", w.transactions.toLocaleString()],
+      ...(topCategory ? [["Top category", topCategory] as [string, string]] : []),
+      ["Biggest day", day(w.biggest_day.date, { day: "numeric", month: "short" })],
+      ...(w.top_person_sent ? [["Top person", w.top_person_sent.name.split(" ")[0]] as [string, string]] : []),
+      ...(w.favourite_note ? [["Fave note", `“${w.favourite_note.word}”`] as [string, string]] : []),
+      ["Bank charges", naira(w.bank_charges)],
+    ],
+  };
+
+  // Keep the most surprising, with a little randomness so close calls go differently each time; then back in story order
+  const candidates = pool.filter((p): p is Scored => !!p);
+  const keep = new Set(
+    candidates.map(([, score], i) => [score + Math.random() * 0.1, i]).sort((a, b) => b[0] - a[0]).slice(0, MAX_SLIDES).map(([, i]) => i),
+  );
+  return [...start, ...candidates.filter((_, i) => keep.has(i)).map(([slide]) => slide), finale];
 }
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -367,7 +401,7 @@ function Reveal({ slide, picked, n }: { slide: Slide; picked?: Pick; n: number }
         <motion.div variants={dropIn} className="mb-6">
           {/* alt is empty: the alert line below already names the brand. width/height only give the file's shape; the
               class sets the size. unoptimized: Next can't resize SVGs. */}
-          <Image src={slide.logo} alt="" width={300} height={80} unoptimized className="h-12 w-auto md:h-16" />
+          <Image src={slide.logo} alt="" width={300} height={80} unoptimized className={slide.tallLogo ? "h-32 w-auto md:h-40" : "h-12 w-auto md:h-16"} />
         </motion.div>
       )}
       <motion.p variants={dropIn} className="flex items-center gap-2 font-mono text-xs tracking-wide uppercase">
@@ -525,6 +559,7 @@ function SlideFrame({ slide, n, picked, onPick, onRestart, onShare }: FrameProps
       {effect === "money-out" && <Notes direction="out" />}
       {effect === "money-in" && <Notes direction="in" />}
       {effect === "food" && <Food />}
+      {effect === "rider" && <Rider />}
       {/* The colour fills the screen; the words stay a readable width in the middle */}
       <div className="@container relative z-10 mx-auto flex w-full max-w-3xl flex-1 flex-col">
         {slide.receipt ? (
@@ -549,9 +584,58 @@ const pages: Variants = {
 
 type SlidesProps = { data: WrappedData; people: PersonStats[]; accounts: number; onRestart: () => void };
 
-export default function Slides({ data, people, accounts, onRestart }: SlidesProps) {
+const TONES: { tone: say.Tone; label: string; hint: string }[] = [
+  { tone: "soft", label: "Soft", hint: "Gentle. No judgement." },
+  { tone: "honest", label: "Honest", hint: "The facts, with a little side-eye." },
+  { tone: "roast", label: "Roast me", hint: "No mercy. You asked for it." },
+  { tone: "pidgin", label: "Pidgin", hint: "We go yarn you am as e be." },
+];
+
+/** Before the slides: how roasted do you want to be? */
+function TonePicker({ onPick }: { onPick: (tone: say.Tone) => void }) {
+  return (
+    <div className="fixed inset-0 flex flex-col overflow-y-auto bg-night px-6 py-12 text-paper sm:px-12">
+      <motion.div variants={lines} initial="hidden" animate="show" className="@container mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center">
+        <motion.p variants={dropIn} className="font-mono text-xs tracking-wide uppercase opacity-80">
+          Your Wrapped is ready
+        </motion.p>
+        <motion.h2 variants={riseIn} className="mt-3 font-display text-[clamp(2.5rem,11cqw,5rem)] leading-[0.9] uppercase">
+          How should we talk to you?
+        </motion.h2>
+        <motion.div variants={lines} className="mt-8 grid gap-3 sm:grid-cols-2">
+          {TONES.map(({ tone, label, hint }) => (
+            <motion.button
+              key={tone}
+              variants={riseIn}
+              whileTap={{ scale: 0.95 }}
+              onClick={() => {
+                buzz();
+                onPick(tone);
+              }}
+              className="relative rounded-2xl border-2 border-current px-5 py-4 text-left focus-visible:outline-4 focus-visible:outline-offset-2"
+            >
+              <span className="block font-display text-3xl uppercase">{label}</span>
+              <span className="mt-1 block text-sm opacity-80">{hint}</span>
+              <Tick />
+            </motion.button>
+          ))}
+        </motion.div>
+      </motion.div>
+    </div>
+  );
+}
+
+export default function Slides(props: SlidesProps) {
+  const [tone, setTone] = useState<say.Tone | null>(null);
+  return tone ? <Story {...props} tone={tone} /> : <TonePicker onPick={setTone} />;
+}
+
+function Story({ data, people, accounts, onRestart, tone }: SlidesProps & { tone: say.Tone }) {
   // Built once: the lines are picked at random, and must stay the same when you swipe back
-  const [slides] = useState(() => buildSlides(data, people, accounts));
+  const [slides] = useState(() => {
+    say.setTone(tone);
+    return buildSlides(data, people, accounts);
+  });
   const [[index, direction], setPage] = useState([0, 0]);
   const [guesses, setGuesses] = useState<Record<number, Pick>>({}); // slide number -> what they picked
   const [sharing, setSharing] = useState(false);
