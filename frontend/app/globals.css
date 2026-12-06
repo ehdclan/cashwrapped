@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* dark: styles apply when <html> has the "dark" class (the homepage toggle sets it) */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* Colours of a Nigerian bank alert: red debit, green credit, a highlighter, a night-blue banking app, receipt paper */
 @theme inline {
   --color-ink: #121212;
@@ -16,6 +19,15 @@
 body {
   background: var(--color-paper);
   color: var(--color-ink);
+}
+
+.dark body {
+  background: var(--color-ink);
+  color: var(--color-paper);
+}
+
+.dark {
+  color-scheme: dark; /* dark form fields and scrollbars too */
 }
 
 /* The torn bottom edge of a POS receipt */

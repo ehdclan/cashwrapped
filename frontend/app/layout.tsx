@@ -19,7 +19,16 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${display.variable} ${sans.variable} ${mono.variable} h-full antialiased`}>
+    // suppressHydrationWarning: the script below may add "dark" before React loads
+    <html lang="en" suppressHydrationWarning className={`${display.variable} ${sans.variable} ${mono.variable} h-full antialiased`}>
+      <head>
+        {/* Before the page paints: dark only if they chose it (light is the default). No flash of the wrong theme. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `if (localStorage.theme === "dark") document.documentElement.classList.add("dark")`,
+          }}
+        />
+      </head>
       <body className="min-h-full font-sans">{children}</body>
     </html>
   );

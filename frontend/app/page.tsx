@@ -28,14 +28,14 @@ const LOADING_LINES = [
   "Opening your statements…",
   "Counting your shawarmas…",
   "Finding who you send money to the most…",
-  "Adding up what the bank chopped…",
+  "Adding up what the bank ate…",
   "Reading your transfer notes…",
   "Almost there…",
 ];
 
 function AlertCard({ tag, amount, note }: Alert) {
   return (
-    <div className="flex items-center gap-3 rounded-2xl bg-paper/95 px-4 py-3 text-ink shadow-lg backdrop-blur">
+    <div className="flex items-center gap-3 rounded-2xl bg-white/95 px-4 py-3 text-ink shadow-lg backdrop-blur transition-colors dark:bg-[#2c2c2e]/95 dark:text-paper">
       <span className={`rounded-md px-1.5 py-0.5 font-mono text-xs font-semibold text-paper ${tag === "DR" ? "bg-debit" : "bg-credit"}`}>
         {tag}
       </span>
@@ -87,7 +87,7 @@ function Phone() {
       initial={{ y: 40, opacity: 0, rotate: 6 }}
       animate={{ y: 0, opacity: 1, rotate: 3 }}
       transition={{ type: "spring", stiffness: 120, damping: 16, delay: 0.3 }}
-      className="flex aspect-[9/19.5] w-72 flex-col rounded-[2.75rem] border-8 border-ink bg-night p-4 pt-8 text-paper shadow-2xl"
+      className="flex aspect-[9/19.5] w-72 flex-col rounded-[2.75rem] border-8 border-ink bg-[#f2f2f7] p-4 pt-8 text-ink shadow-2xl transition-colors dark:border-[#2c2c2c] dark:bg-night dark:text-paper"
       aria-hidden
     >
       {/* The Dynamic Island, with its camera */}
@@ -100,14 +100,14 @@ function Phone() {
         <AlertStack />
       </div>
       {/* The home bar */}
-      <div className="mx-auto mt-auto h-1 w-24 rounded-full bg-paper/60" />
+      <div className="mx-auto mt-auto h-1 w-24 rounded-full bg-current/60" />
     </motion.div>
   );
 }
 
 function Title() {
   const words = [
-    { text: "Cash", color: "text-ink" },
+    { text: "Cash", color: "text-ink dark:text-paper" },
     { text: "Wrapped", color: "text-debit" },
   ];
   let letter = 0;
@@ -156,12 +156,29 @@ function Loading({ alerts }: { alerts: Alert[] }) {
           initial={{ y: 12, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: -12, opacity: 0 }}
-          className="font-display text-4xl uppercase"
+          className="text-center font-display text-4xl uppercase"
         >
           {LOADING_LINES[line]}
         </motion.p>
       </AnimatePresence>
     </motion.div>
+  );
+}
+
+/** Light or dark homepage. No state: CSS shows the right icon, the class on <html> is the truth. */
+function ThemeToggle() {
+  const flip = () => {
+    localStorage.theme = document.documentElement.classList.toggle("dark") ? "dark" : "light";
+  };
+  return (
+    <button
+      onClick={flip}
+      aria-label="Switch between light and dark mode"
+      className="fixed top-4 right-4 z-30 grid size-11 place-items-center rounded-full border-2 border-current text-lg transition-transform hover:rotate-12 focus-visible:outline-4 focus-visible:outline-marker"
+    >
+      <span className="dark:hidden" aria-hidden>🌙</span>
+      <span className="hidden dark:inline" aria-hidden>☀️</span>
+    </button>
   );
 }
 
@@ -219,6 +236,7 @@ export default function Home() {
         <Slides data={result.wrapped} people={result.people} accounts={files.length} onRestart={() => setResult(null)} />
       ) : (
         <main className="mx-auto grid min-h-dvh max-w-6xl items-center gap-12 px-6 py-12 lg:grid-cols-[1fr_auto] lg:gap-20">
+          <ThemeToggle />
           <div className="max-w-xl">
             <motion.p
               initial={{ y: -20, opacity: 0 }}
@@ -237,7 +255,7 @@ export default function Home() {
               className="mt-5 text-xl leading-snug"
             >
               Every alert from your year, wrapped into one story: who got your money, your wildest day, and what your bank
-              quietly chopped.
+              quietly ate.
             </motion.p>
 
             <motion.form
@@ -260,7 +278,7 @@ export default function Home() {
                   choose(e.dataTransfer.files);
                 }}
                 className={`block cursor-pointer rounded-3xl border-2 border-dashed p-6 text-center transition-colors focus-within:outline-4 focus-within:outline-marker ${
-                  dragging ? "border-debit bg-debit/5" : "border-ink/25 bg-white hover:border-debit"
+                  dragging ? "border-debit bg-debit/5" : "border-ink/25 bg-white hover:border-debit dark:border-paper/25 dark:bg-white/5"
                 }`}
               >
                 <input
@@ -288,14 +306,14 @@ export default function Home() {
                     initial={{ opacity: 0, height: 0 }}
                     animate={{ opacity: 1, height: "auto" }}
                     exit={{ opacity: 0, height: 0 }}
-                    className="flex items-center gap-3 overflow-hidden rounded-2xl bg-white px-4 py-3 shadow-sm"
+                    className="flex items-center gap-3 overflow-hidden rounded-2xl bg-white px-4 py-3 shadow-sm dark:bg-white/10"
                   >
                     <span className="min-w-0 flex-1 truncate font-mono text-sm">{file.name}</span>
                     <input
                       type="password"
                       placeholder="Password, if any"
                       aria-label={`Password for ${file.name}`}
-                      className="w-40 rounded-lg border border-ink/20 px-2 py-1 text-sm"
+                      className="w-40 rounded-lg border border-ink/20 px-2 py-1 text-sm dark:border-paper/25 dark:bg-transparent"
                       value={passwords[i] ?? ""}
                       onChange={(e) => {
                         const next = [...passwords];
@@ -323,7 +341,7 @@ export default function Home() {
                   initial={{ x: -10, opacity: 0 }}
                   animate={{ x: [0, -8, 8, -4, 0], opacity: 1 }}
                   exit={{ opacity: 0 }}
-                  className="mt-4 rounded-2xl bg-debit/10 p-3 text-debit"
+                  className="mt-4 rounded-2xl bg-debit/10 p-3 text-debit dark:bg-debit dark:text-paper"
                 >
                   {error}
                 </motion.p>
