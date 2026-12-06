@@ -2,6 +2,7 @@
 
 import confetti from "canvas-confetti";
 import { motion } from "motion/react";
+import { useEffect, useRef } from "react";
 
 const PALETTE = ["#c8102e", "#0a7d4f", "#ffd400", "#fafaf7", "#1f1d7a"];
 
@@ -96,7 +97,7 @@ export function Food() {
 }
 
 /** A dispatch rider (our own drawing) zooming across the bottom of the slide, box on the back, wheels spinning. */
-export function Rider() {
+export function Rider({ still = false }: { still?: boolean }) {
   const wheel = (cx: number) => (
     <motion.g animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 0.4, ease: "linear" }}>
       <circle cx={cx} cy="80" r="12" fill="#1a1a1a" stroke="currentColor" strokeWidth="2" />
@@ -107,8 +108,8 @@ export function Rider() {
   return (
     <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-[10%] overflow-hidden">
       <motion.div
-        className="w-40 md:w-56"
-        animate={{ x: ["-45vw", "105vw"] }}
+        className={still ? "ml-[35%] w-40" : "w-40 md:w-56"}
+        animate={still ? undefined : { x: ["-45vw", "105vw"] }}
         transition={{ duration: 3.2, repeat: Infinity, repeatDelay: 0.8, ease: "easeInOut" }}
       >
         <motion.svg viewBox="-20 0 170 96" animate={{ y: [0, -3, 0] }} transition={{ repeat: Infinity, duration: 0.3 }}>
@@ -137,4 +138,28 @@ export function Rider() {
       </motion.div>
     </div>
   );
+}
+
+/** A Lottie animation (an animation saved as JSON) from /public, looping in a strip along the bottom of the slide.
+ *  The player loads only when a slide needs it, so other slides don't download it. */
+export function Lottie({ src, frame }: { src: string; frame?: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let stop = () => {};
+    let closed = false; // the slide closed before the player finished loading
+    import("lottie-web").then(({ default: lottie }) => {
+      if (closed || !box.current) return;
+      const animation = lottie.loadAnimation({
+        container: box.current, renderer: "svg", loop: true, autoplay: frame === undefined, path: src,
+        rendererSettings: { preserveAspectRatio: "xMidYMid slice" }, // fill the strip, cropping the edges
+      });
+      if (frame !== undefined) animation.addEventListener("DOMLoaded", () => animation.goToAndStop(frame, true));
+      stop = () => animation.destroy();
+    });
+    return () => {
+      closed = true;
+      stop();
+    };
+  }, [src, frame]);
+  return <div ref={box} aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-[38%]" />;
 }

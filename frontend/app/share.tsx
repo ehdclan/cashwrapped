@@ -4,15 +4,18 @@ import { toBlob } from "html-to-image";
 import Image from "next/image";
 import { useRef, useState } from "react";
 
+import { Lottie, Rider } from "./effects";
 import { bigSize, ICONS, Receipt, type Slide } from "./Slides";
 
-/** A slide as a still image: final numbers, no animations or confetti, CashWrapped in the corner. 360×640 (9:16). */
+/** A slide as a still image: final numbers, a still frame of the animation, no confetti, CashWrapped in the corner. 360×640 (9:16). */
 function ShareCard({ slide, footer, fullNames }: { slide: Slide; footer: string; fullNames: boolean }) {
   const big = fullNames ? slide.big : (slide.firstName ?? slide.big);
   const icons = slide.icons?.filter((name) => ICONS[name]) ?? [];
   return (
-    <div className={`@container flex h-[640px] w-[360px] flex-col px-7 pt-12 pb-7 text-left ${slide.colors}`}>
-      <div className="flex flex-1 flex-col justify-center">
+    <div className={`@container relative flex h-[640px] w-[360px] flex-col overflow-hidden px-7 pt-12 pb-7 text-left ${slide.colors}`}>
+      {slide.effect === "shuttlers" && <Lottie src="/animations/shuttlers-safety.json" frame={70} />}
+      {slide.effect === "rider" && <Rider still />}
+      <div className={`flex flex-1 flex-col ${slide.effect === "shuttlers" ? "justify-start" : "justify-center"}`}>
         {icons.length > 0 && (
           <div className="mb-5 flex flex-wrap gap-3">
             {icons.map((name) => (
@@ -65,7 +68,9 @@ export default function SharePicker({ slides, onClose }: { slides: Slide[]; onCl
     const made: File[] = [];
     for (const i of picked) {
       // 3× the card's size: 1080×1920, a phone screen / Instagram story
-      const blob = await toBlob(cards.current[i]!.firstElementChild as HTMLElement, { pixelRatio: 3 });
+      const card = cards.current[i]!.firstElementChild as HTMLElement;
+      await toBlob(card, { pixelRatio: 3 }); // iPhones leave pictures out of the first try; the second has them
+      const blob = await toBlob(card, { pixelRatio: 3 });
       if (blob) made.push(new File([blob], `cashwrapped-${made.length + 1}.png`, { type: "image/png" }));
     }
     setImages(made);
