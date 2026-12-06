@@ -340,6 +340,8 @@ CashWrapped sorts transactions with hand-written regex rules in `backend/categor
 
 **Decision.** The app keeps the rules. What would change the result is more varied data, meaning statements from other people, not a bigger model. To reproduce: put statements in `backend/samples/`, then from `backend/` run `uv run python export_labels.py`, label `data/labels.csv`, and run `uv run --group ml python train_categorizer.py`.
 
+**Rule fixes from the errors.** The models' mistakes pointed to five general rule fixes: money in from a person stays a Transfer even when the note names a brand; supermarkets count as Food; "water" only means a water bill when it names a utility; "ATM Bills PYMT" and "POS PYMT" are card payments; and card words in a transfer's note are ignored. On the five banks the fixes came from (in-sample, masked text), accuracy went from 82.9% to 84.4% and macro F1 from 74.1 to 80.1. On a PalmPay statement none of the fixes were based on, accuracy went from 90.6% to 93.8%: one row out of 32 changed, and nothing got worse.
+
 ## Known limits
 
 - Rate limits are kept in memory. They reset when the server restarts, and
