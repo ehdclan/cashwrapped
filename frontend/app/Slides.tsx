@@ -86,12 +86,14 @@ export const ICONS: Record<string, string> = {
   Netflix: "/icons/netflix.png",
   Spotify: "/icons/spotify.png",
   Bolt: "/icons/bolt.png",
+  inDrive: "/icons/indrive.png",
   SportyBet: "/icons/sportybet.png",
   Bet9ja: "/icons/bet9ja.png",
   BetKing: "/icons/betking.png",
   "Ikeja Electric": "/icons/ikeja-electric.png",
   "Eko Electricity": "/icons/eko-electricity.png",
   opay: "/icons/opay.svg",
+  palmpay: "/icons/palmpay.png",
   alat: "/icons/alat.svg",
   access: "/icons/access.png",
   kuda: "/icons/kuda.png",
@@ -123,16 +125,18 @@ export function buildSlides(w: WrappedData, people: PersonStats[], accounts: num
   const month = w.biggest_month.month.split(" ")[0];
   const topCategory = categories.find(([name]) => name !== "Transfers")?.[0];
   const share = (amount: number) => amount / Math.max(w.total_spent, 1);
+  // Some banks write just "Top up Airtime", without the network: then airtime slides show all three
+  const brands: WrappedData["brands"] = { ...w.brands, "Airtime & data": w.brands["Airtime & data"] ?? ["MTN", "Airtel", "Glo"] };
 
   // Chowdeck, Bokku Mart, then electricity, airtime... whichever show up. Busier ones score higher.
   const spotlight = (name: string, amount: number, line: string, i: number): Slide => {
     // A merchant's own brand, or for a category (Transport), the first brand you paid that has a look of its own
-    const brand = BRANDS[name] ?? w.brands[name]?.map((b) => BRANDS[b]).find(Boolean);
+    const brand = BRANDS[name] ?? brands[name]?.map((b) => BRANDS[b]).find(Boolean);
     return {
       colors: brand?.colors ?? CATEGORY_COLORS[name] ?? TURNS[i % TURNS.length],
       logo: brand?.logo,
       tallLogo: brand?.tall,
-      icons: w.brands[name],
+      icons: brands[name],
       tag: "DR",
       alert: `${naira(amount, true)} · ${name}`,
       big: naira(amount),
@@ -180,7 +184,7 @@ export function buildSlides(w: WrappedData, people: PersonStats[], accounts: num
 
   // The backend's insights of these kinds, as slides
   const found = (...kinds: Insight["kind"][]): Scored[] =>
-    w.insights.filter((i) => kinds.includes(i.kind)).map((i) => [insightSlide(i, w.brands), i.score]);
+    w.insights.filter((i) => kinds.includes(i.kind)).map((i) => [insightSlide(i, brands, accounts), i.score]);
 
   // Guess who: the real answer and the next people you sent the most to, in alphabetical order
   const top = w.top_person_sent?.name;

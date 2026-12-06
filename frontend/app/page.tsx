@@ -4,6 +4,7 @@ import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import Image from "next/image";
 import { useEffect, useState } from "react";
 
+import StatementGuide from "./guide";
 import Slides, { ICONS, type PersonStats, type WrappedData } from "./Slides";
 import { naira } from "./voice";
 
@@ -237,7 +238,7 @@ export default function Home() {
       ) : (
         <main className="mx-auto grid min-h-dvh max-w-6xl items-center gap-12 px-6 py-12 lg:grid-cols-[1fr_auto] lg:gap-20">
           <ThemeToggle />
-          <div className="max-w-xl">
+          <div className="min-w-0 max-w-xl">
             <motion.p
               initial={{ y: -20, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
@@ -296,7 +297,7 @@ export default function Home() {
                   PDF
                 </motion.span>
                 <span className="block font-semibold">Drop your bank statements here</span>
-                <span className="block text-sm opacity-60">or tap to choose · up to 5 · OPay, ALAT, Kuda, GTBank and Access</span>
+                <span className="block text-sm opacity-60">or tap to choose · up to 5 · OPay, PalmPay, ALAT, Kuda, GTBank and Access</span>
               </motion.label>
 
               <AnimatePresence>
@@ -334,6 +335,8 @@ export default function Home() {
                 Make my Wrapped
               </motion.button>
             </motion.form>
+
+            <StatementGuide />
 
             <AnimatePresence>
               {error && (

@@ -35,6 +35,7 @@ names only, unless you choose full names.
 The app reads PDF statements from these banks:
 
 - OPay
+- PalmPay
 - ALAT by Wema
 - Kuda
 - GTBank
@@ -89,6 +90,7 @@ cashwrapped/
     ├── app/effects.tsx       Balloons, confetti, money notes, food, rider
     ├── app/share.tsx         Pick slides and share them as images
     ├── app/haptics.tsx       Vibration on Android, switch trick on iPhone
+    ├── app/guide.tsx         "How to get your statement", one guide per bank
     └── public/               Brand logos and app icons
 ```
 
@@ -289,6 +291,22 @@ Bank statements hold private information, so the app follows these rules:
    statements contain.
 4. Check your reader: run `uv run statements.py samples/newbank.pdf`, and
    compare its totals with the summary at the top of the statement.
+
+### Add a statement guide
+
+1. Take screenshots of each step in the bank's app. Check that they show no
+   names, account numbers, or balances.
+2. To convert each screenshot to a JPEG that every browser can show, run this
+   command in the bank's folder, such as `frontend/public/guides/kuda/`:
+
+   ```sh
+   sips -s format jpeg -s formatOptions 80 -Z 900 1.heic --out 1.jpg
+   ```
+
+3. In the `frontend/app/guide.tsx` file, add the steps to the bank's entry in
+   `GUIDES`. Each step has one line of text and its screenshot's size.
+
+Git ignores `.heic` files, so only the JPEG copies go online.
 
 ### Edit the copy
 
