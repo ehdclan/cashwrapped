@@ -234,6 +234,12 @@ export default function Home() {
     setPasswords([]);
   };
 
+  // Drop one file, and its password with it, so every password stays next to its own file
+  const remove = (i: number) => {
+    setFiles(files.filter((_, n) => n !== i));
+    setPasswords(passwords.filter((_, n) => n !== i));
+  };
+
   async function makeWrapped(event: React.FormEvent) {
     event.preventDefault();
     setLoading(true);
@@ -324,7 +330,10 @@ export default function Home() {
                   accept="application/pdf"
                   multiple
                   className="sr-only"
-                  onChange={(e) => choose(e.target.files)}
+                  onChange={(e) => {
+                    choose(e.target.files);
+                    e.target.value = ""; // so choosing the same file again (after removing it) still counts
+                  }}
                 />
                 <motion.span
                   className="mx-auto mb-2 block w-fit rounded-md bg-debit px-2 py-1 font-mono text-xs font-semibold text-paper"
@@ -359,6 +368,15 @@ export default function Home() {
                         setPasswords(next);
                       }}
                     />
+                    <button
+                      type="button"
+                      onClick={() => remove(i)}
+                      disabled={loading}
+                      aria-label={`Remove ${file.name}`}
+                      className="-mr-2 grid size-8 shrink-0 place-items-center rounded-full text-xl leading-none opacity-60 hover:bg-debit/10 hover:text-debit hover:opacity-100 disabled:opacity-30 focus-visible:outline-2"
+                    >
+                      ×
+                    </button>
                   </motion.div>
                 ))}
               </AnimatePresence>
