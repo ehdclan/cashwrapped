@@ -86,7 +86,6 @@ export const ICONS: Record<string, string> = {
   Netflix: "/icons/netflix.png",
   Spotify: "/icons/spotify.png",
   Bolt: "/icons/bolt.png",
-  inDrive: "/icons/indrive.png",
   SportyBet: "/icons/sportybet.png",
   Bet9ja: "/icons/bet9ja.png",
   BetKing: "/icons/betking.png",
