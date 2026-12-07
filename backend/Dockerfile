@@ -1,4 +1,4 @@
-# The FastAPI server, as Cloud Run runs it (see "Deploy for free" in the README)
+# The FastAPI server, as Cloud Run runs it (see docs/deploy.md)
 FROM python:3.13-slim
 COPY --from=ghcr.io/astral-sh/uv:0.12.5 /uv /usr/local/bin/uv
 

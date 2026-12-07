@@ -40,7 +40,7 @@ log = logging.getLogger("cashwrapped")
 log.setLevel(logging.INFO)  # INFO for our own lines only: libraries stay at WARNING
 logging.getLogger("pdfminer").setLevel(logging.ERROR)  # its warnings describe the PDF's insides
 
-# No /docs, /redoc or /openapi.json: the public needn't see a map of the API. The README documents it.
+# No /docs, /redoc or /openapi.json: the public needn't see a map of the API. docs/development.md documents it.
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
 recent = defaultdict(deque)  # visitor (IP address, or an IPv6 /64 network) -> times of its recent requests
