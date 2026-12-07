@@ -1,0 +1,9 @@
+# Private data must never end up in the image
+samples/
+data/
+*.pdf
+*.csv
+.venv/
+__pycache__/
+node_modules/
+.wrangler/

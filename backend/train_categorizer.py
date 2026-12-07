@@ -22,6 +22,7 @@ from sklearn.preprocessing import OneHotEncoder
 EMBEDDER = "sentence-transformers/all-MiniLM-L6-v2"
 
 d = pd.read_csv("data/labels.csv")
+d["description"] = d.description.str.replace(r"^'(?=[=+\-@\t\r])", "", regex=True)  # export_labels.py escapes formulas
 # Direction matters (Salary and Interest only come in), so it goes in front of the text
 d["text"] = d.direction.map({"in": "incoming", "out": "outgoing"}) + " " + d.description
 

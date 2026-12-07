@@ -1,0 +1,11 @@
+# Next's built files have their content's hash in their names, so browsers can keep them forever
+/_next/static/*
+  Cache-Control: public,max-age=31536000,immutable
+
+# Every page: no other site may show us in a frame (so it can't trick clicks), browsers mustn't guess file types,
+# other sites only learn our domain when you follow a link, and the page can't ask for the camera, mic or location.
+/*
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()

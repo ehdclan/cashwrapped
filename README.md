@@ -74,13 +74,17 @@ The frontend then builds the slides:
 ```
 cashwrapped/
 ├── backend/                  FastAPI server, Python 3.13, managed with uv
-│   ├── api.py                The two endpoints, upload limits, rate limit
+│   ├── api.py                The endpoints, upload limits, rate limit
+│   ├── isolate.py            Reads each statement in a child process, with memory and time limits
 │   ├── statements.py         One PDF reader for each bank
 │   ├── categorize.py         Category rules and own-account filtering
 │   ├── wrapped.py            Totals, merchants, and insight checks
 │   ├── explore.py            Prints a masked first page of a new statement
+│   ├── make_demo.py          Makes the made-up year for the demo button
+│   ├── Dockerfile            The server's container image, for Cloud Run
 │   ├── test_api.py           API tests
 │   ├── test_insights.py      Insight tests with made-up data
+│   ├── test_security.py      Upload limits and privacy checks, with made-up PDFs
 │   └── samples/              Your own statements for testing (not in git)
 └── frontend/                 Next.js 16 app with React 19 and Motion
     ├── app/page.tsx          Homepage, upload form, loading screen
@@ -91,7 +95,11 @@ cashwrapped/
     ├── app/share.tsx         Pick slides and share them as images
     ├── app/haptics.tsx       Vibration on Android, switch trick on iPhone
     ├── app/guide.tsx         "How to get your statement", one guide per bank
-    └── public/               Brand logos and app icons
+    ├── app/privacy/page.tsx  The privacy page
+    ├── app/demo.json         The made-up year (from backend/make_demo.py)
+    ├── app/opengraph-image.png  The picture shown when someone shares the link
+    ├── wrangler.jsonc        Cloudflare settings: serve the files in out/
+    └── public/               Brand logos, app icons, and guide screenshots
 ```
 
 ## Before you begin
@@ -144,7 +152,8 @@ The app reads these settings from environment variables:
 | Variable              | Where              | What it does                                       | Default                 |
 | --------------------- | ------------------ | -------------------------------------------------- | ----------------------- |
 | `NEXT_PUBLIC_API_URL` | `frontend/.env.local` | The address of the backend                      | `http://127.0.0.1:8000` |
-| `FRONTEND_URL`        | Backend terminal   | The frontend address that may call the backend (CORS) | `http://localhost:3000` |
+| `FRONTEND_URL`        | Backend terminal, or Cloud Run's settings | The frontend addresses that may call the backend (CORS), separated by commas | `http://localhost:3000` |
+| `NEXT_PUBLIC_SITE_URL` | Cloudflare's build variables | The site's own address, for link previews | `http://localhost:3000` |
 
 Write `NEXT_PUBLIC_API_URL` without a slash at the end.
 
@@ -159,23 +168,128 @@ internet with VS Code port forwarding.
 
 1. Start the backend and the frontend.
 2. In VS Code, open the **Ports** panel.
-3. Forward port `8000` and port `3000`. Set both to **Public**.
+3. Forward port `8000` and port `3000`. Set both to **Public**. The page on
+   your phone calls the backend from another address, and a private port
+   would ask that call to sign in to GitHub first.
 4. Copy the forwarded address of port `8000`. In the
    `frontend/.env.local` file, set `NEXT_PUBLIC_API_URL` to that address.
 5. Restart the backend with `FRONTEND_URL` set to the forwarded address of
    port `3000`.
 6. Restart the frontend.
 7. On your phone, open the forwarded address of port `3000`.
+8. When you're done, stop forwarding both ports. While a port is public,
+   anyone who has its address can use your development servers.
 
-The `frontend/next.config.ts` file already allows these forwarded addresses
-in development (`allowedDevOrigins`).
+The development server only accepts the forwarded address of port `3000`
+that goes with your `NEXT_PUBLIC_API_URL`. The `frontend/next.config.ts` file
+works it out (`allowedDevOrigins`), so other people's tunnels can't use it.
 
 Haptics on iPhone need iOS 18 or later, with **System Haptics** turned on in
 **Settings > Sounds & Haptics**.
 
+## Deploy for free
+
+The app runs on two hosts, both built straight from GitHub. Each `git push` to
+`main` updates the live app. You don't need Docker or a newer Node.js on your
+computer, because the hosts do the building.
+
+- **Frontend on Cloudflare:** every page is static, so `next build` writes
+  plain files to `frontend/out/`. Cloudflare serves them from a Worker named
+  `cashwrapped`. Serving files is free and unlimited.
+- **Backend on Google Cloud Run:** the FastAPI server runs from
+  `backend/Dockerfile`, as a service named `cashwrapped-api`. It starts when a
+  request arrives and stops when there are none, so you pay only while it
+  reads statements. Cloud Run's monthly free allowance covers that for a
+  side project.
+
+### Before you deploy the backend
+
+- **A Google Cloud account.** Google asks for a card at signup, and new
+  accounts get $300 of credit for 90 days. The monthly free allowance
+  continues after that, but only on a paid account, and anything past it is
+  charged to the card.
+- **A budget alert.** In the Google Cloud console, go to **Billing > Budgets &
+  alerts**, and create a budget of $1 that emails you at 50% and 100%. An
+  alert warns you; it doesn't stop spending. The service's maximum of 2
+  instances, set in the next steps, is what keeps the cost small.
+
+### Deploy the backend on Cloud Run
+
+1. In the Google Cloud console, go to **Cloud Run** and click **Deploy
+   container**.
+2. Choose **Continuously deploy from a repository**, then **Set up with Cloud
+   Build**. Connect GitHub and pick the `cashwrapped` repository.
+3. Set the build:
+   - **Branch:** `^main$`
+   - **Build type:** Dockerfile
+   - **Source location:** `/backend/Dockerfile`
+4. Set the service:
+
+   | Setting | Value |
+   | --- | --- |
+   | Service name | `cashwrapped-api` |
+   | Region | `europe-west1` (Belgium) |
+   | Authentication | Allow public access |
+   | Billing | Request-based |
+   | Minimum instances | `0` (it sleeps when nobody uses it, so it costs nothing) |
+   | Maximum instances | `2` (caps the cost if traffic spikes) |
+   | Memory | 1 GiB |
+   | CPU | 1 |
+   | Request timeout | 300 seconds |
+
+5. Under **Variables & secrets**, add `FRONTEND_URL` with the value
+   `https://cashwrapped.<subdomain>.workers.dev`, where `<subdomain>` is your
+   Cloudflare `workers.dev` subdomain. To find it, open the Cloudflare
+   dashboard and go to **Workers & Pages**.
+6. Click **Create**. The first build takes a few minutes.
+7. Copy the service's address from the top of its page, such as
+   `https://cashwrapped-api-123456.europe-west1.run.app`.
+8. To check the backend, open that address with `/ping` at the end. The page
+   shows `{"ok":true}`.
+
+### Deploy the frontend on Cloudflare
+
+1. In the Cloudflare dashboard, go to **Workers & Pages > Create application**,
+   and connect the `cashwrapped` repository from GitHub.
+2. Set these build settings:
+
+   | Setting | Value |
+   | --- | --- |
+   | Project name | `cashwrapped` (it must match `name` in `frontend/wrangler.jsonc`) |
+   | Root directory | `frontend` |
+   | Build command | `npm run build` |
+   | Deploy command | `npx wrangler deploy` |
+
+3. Under **Build variables**, add these two:
+
+   | Name | Value |
+   | --- | --- |
+   | `NEXT_PUBLIC_API_URL` | The Cloud Run address from step 7, without a slash at the end |
+   | `NEXT_PUBLIC_SITE_URL` | `https://cashwrapped.<subdomain>.workers.dev` |
+
+4. Click **Save and Deploy**.
+5. Open `https://cashwrapped.<subdomain>.workers.dev`. Try the made-up year,
+   then upload a real statement.
+
+### Watch the logs
+
+In the Google Cloud console, open the `cashwrapped-api` service in Cloud Run
+and click **Logs**. Lines like `bank-request: Zenith` show which banks people
+want.
+
+### Use your own domain
+
+When you have a domain on Cloudflare, add it to the `cashwrapped` Worker under
+**Settings > Domains & Routes**. Then:
+
+1. In Cloudflare, change the `NEXT_PUBLIC_SITE_URL` build variable to the new
+   address, and deploy again.
+2. In Cloud Run, add the new address to `FRONTEND_URL`, after a comma:
+   `https://cashwrapped.<subdomain>.workers.dev,https://yourdomain.com`.
+
 ## API
 
-The backend has two endpoints. Both take `multipart/form-data` uploads.
+The backend has four endpoints. The three `POST` endpoints take `multipart/form-data` forms.
 
 ### `POST /wrapped`
 
@@ -202,10 +316,19 @@ Each insight looks like this (made-up values):
 Errors:
 
 - `400`: more than 5 files.
-- `413`: a file is larger than 10 MB.
-- `422`: a file isn't a PDF, the password is wrong, or the bank isn't
-  supported.
-- `429`: more than 20 requests from one IP address in an hour.
+- `411`: the upload didn't say its size (`Content-Length`). Browsers always
+  send it.
+- `413`: a file is larger than 6 MB, or the whole upload is larger than 30 MB.
+- `422`: a file isn't a PDF, the password is wrong, the bank isn't
+  supported, or the file needs more memory or time than its limit.
+- `429`: more than 20 requests from one IP address (or one IPv6 `/64`
+  network) in an hour.
+- `500`: something broke on the server. The log records only the error's type.
+
+Each statement is read in its own child process, one at a time, with a memory
+limit and a time limit (`isolate.py`, with the limits in `api.py`). A crafted
+PDF, such as one that unpacks into gigabytes, fails on its own and doesn't take
+the server down.
 
 ### `POST /peek`
 
@@ -215,6 +338,18 @@ statement.
 
 This endpoint never fails. If it can't read the file, it returns an empty
 list, and the loading screen shows sample alerts instead.
+
+### `POST /bank-request`
+
+Records which bank someone wants added, when the app can't read their
+statement. The form field `bank` must be one of the names in `WANTED_BANKS` in
+`backend/api.py`. The server logs only the bank's name, as a line like
+`bank-request: Zenith`.
+
+### `GET /ping`
+
+Returns `{"ok": true}`. The homepage calls it when it opens, to wake a
+sleeping server early.
 
 ## Run the tests
 
@@ -236,12 +371,29 @@ npx tsc --noEmit
 npm run lint
 ```
 
+GitHub runs all of these on every push, and also checks every Python and npm
+package against public lists of known vulnerabilities
+(`.github/workflows/checks.yml`). To run that check yourself:
+
+```sh
+npm audit
+uv export --frozen --all-groups --no-emit-project --format requirements-txt > /tmp/requirements.txt
+uvx pip-audit -r /tmp/requirements.txt --disable-pip
+```
+
 ## Privacy
 
 Bank statements hold private information, so the app follows these rules:
 
-- The backend reads each PDF in memory and never saves it.
+- The backend reads each PDF in memory and never saves it, not even to a
+  temporary file. (`test_security.py` checks this.)
 - Error logs record only the type of error, never the statement's content.
+  This includes crashes. (`test_security.py` checks this too.)
+- Transfer notes are written by whoever sent the money, so the app treats them
+  as untrusted text. It shows them as plain text only, picks the bank from page
+  1's headers rather than from anywhere in the statement, and
+  `export_labels.py` puts a `'` before any note that a spreadsheet would run as
+  a formula.
 - Share images use first names by default. The other people in your statement
   didn't agree to be posted.
 - Real statements live only in `backend/samples/`, which git ignores.
@@ -308,6 +460,18 @@ Bank statements hold private information, so the app follows these rules:
 
 Git ignores `.heic` files, so only the JPEG copies go online.
 
+### Update the demo
+
+The **Try a made-up year** button plays `frontend/app/demo.json`. After you
+change `wrapped.py`, make the demo again so that it matches. To make it, run
+this command in the `backend` folder:
+
+```sh
+uv run make_demo.py
+```
+
+Every name in the demo is made up. Keep it that way.
+
 ### Edit the copy
 
 Every line the app says is in the `frontend/app/voice.ts` file. To add a line,
@@ -344,10 +508,21 @@ CashWrapped sorts transactions with hand-written regex rules in `backend/categor
 
 ## Known limits
 
-- Rate limits are kept in memory. They reset when the server restarts, and
-  each copy of the server counts separately.
-- Only OPay statements print times, so only OPay users can get the night-owl
-  slide.
+- Rate limits are kept in memory. They reset when the server stops, and each
+  of the up to 2 copies on Cloud Run counts separately.
+- The rate limit takes the visitor's address from the end of
+  `X-Forwarded-For`, where Cloud Run puts it. If you ever put another proxy in
+  front of Cloud Run, such as Cloudflare, that address becomes the proxy's,
+  and everyone shares one limit. Change `visitor_ip` in `backend/api.py` if you
+  do.
+- Each copy of the server reads one statement at a time, so at busy moments
+  people wait their turn. That keeps memory within Cloud Run's 1 GiB.
+- Only OPay and PalmPay statements print times, so only their users can get
+  the night-owl and early-bird slides.
+- The frontend is a static export, which can't use Cache Components, so
+  `cacheComponents` is off in `frontend/next.config.ts`. No page needs it.
+- To try the built site on your computer, run `npm run build`, then
+  `npx serve out`.
 - Most statements don't print a balance for every row. So "how long your pay
   lasts" measures spending since payday, not the balance.
 - Sallah dates follow the moon, so they're typed into `SALLAH` in the

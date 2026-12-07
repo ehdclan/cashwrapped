@@ -1,0 +1,50 @@
+# On every push and pull request: the tests, type checks and lint, and a check of every dependency against
+# the public lists of known vulnerabilities. Also weekly, because a package can be found unsafe without any change here.
+name: Checks
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "0 7 * * 1" # Mondays, 07:00 UTC
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      # Tests that need a real statement skip themselves: statements are never in git
+      - run: uv run pytest -q
+      - name: Known vulnerabilities in Python packages
+        run: |
+          uv export --frozen --all-groups --no-emit-project --format requirements-txt > requirements.txt
+          uvx pip-audit -r requirements.txt --disable-pip
+
+  frontend:
+    runs-on: ubuntu-latest
+    env:
+      NEXT_PUBLIC_API_URL: http://localhost:8000 # the build refuses a live http:// address; localhost is allowed
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx next typegen # writes the route types (LayoutProps) that tsc needs; they aren't in git
+      - run: npx tsc --noEmit
+      - run: npm run lint
+      - name: Known vulnerabilities in npm packages
+        run: npm audit --audit-level=high
+      - run: npm run build

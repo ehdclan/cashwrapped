@@ -27,15 +27,23 @@ GTB_ROW = re.compile(
 JUNK = re.compile(r"Trans\. Time|Account Period:|Opening Balance|Closing Balance|^₦|Transaction Details|^(Reference|Number)$"
                   r"|Posted Date|This is a computer|Customer Information Unit|^\.$")
 MAX_PAGES = 300
+# Real lines are under ~250 characters. Longer ones are skipped: the row patterns slow down with the square of a line's
+# length, and one made-up 300,000-character line would keep the server busy for minutes
+MAX_LINE = 1000
 MAX_GAP = 25  # wrapped description lines sit within ~25pt of their transaction's main line
 MAX_BELOW = 40  # GTB: up to 3 wrapped lines, all below the main line
+
+
+class Unreadable(Exception):
+    """A statement we can't read, with a message that's safe to show. Its own class, so the API never shows
+    other errors' messages, which can quote the statement (pandas: 'Unable to parse string "ADA OBI"')."""
 
 
 def find(pattern, text):
     """re.search that fails with a friendly message instead of a confusing crash."""
     found = re.search(pattern, text)
     if not found:
-        raise ValueError("Sorry, we couldn't read this statement.")
+        raise Unreadable("Sorry, we couldn't read this statement.")
     return found
 
 
@@ -43,9 +51,13 @@ def read_lines(path, password, pages=None):
     """Every text line in the PDF (or in its first `pages` pages) as (y, text). y keeps counting down across pages."""
     with pdfplumber.open(path, password=password) as pdf:
         if len(pdf.pages) > MAX_PAGES: # huge PDFs take minutes to read and would tie up the server
-            raise ValueError(f"Sorry, we can't read statements longer than {MAX_PAGES} pages.")
-        return [(n * 10_000 + line["top"], line["text"])
-                for n, page in enumerate(pdf.pages[:pages]) for line in page.extract_text_lines()]
+            raise Unreadable(f"Sorry, we can't read statements longer than {MAX_PAGES} pages.")
+        lines = []
+        for n, page in enumerate(pdf.pages[:pages]):
+            lines += [(n * 10_000 + line["top"], line["text"]) for line in page.extract_text_lines()
+                      if len(line["text"]) <= MAX_LINE]
+            page.close()  # pdfplumber keeps every page's layout until told otherwise: a year of OPay grew to 1 GB
+        return lines
 
 
 def group(lines, row_pattern, below_only=False):
@@ -171,6 +183,7 @@ def parse_kuda(path, password, pages, text):
         edges = None
         for page in pdf.pages[:pages]:
             words = page.extract_words()
+            page.close()  # free its layout (see read_lines)
             starts = [w for w in words if w["text"] == "Date/Time"]
             if starts:  # the column headers: the words on the "Date/Time" line
                 edges = [w["x0"] for w in words if abs(w["top"] - starts[0]["top"]) < 2 and w["text"] != "In" and w["text"] != "Out"]
@@ -230,6 +243,7 @@ def parse_palmpay(path, password, pages):
 
         for page in pdf.pages[:pages]:
             words = page.extract_words()
+            page.close()  # free its layout (see read_lines)
             mains = [w for w in words if PALMPAY_DATE.fullmatch(w["text"]) and w["x0"] < detail_x]
             if not mains:
                 continue
@@ -268,24 +282,27 @@ def parse_statement(path, password=None, pages=None):
     """
     lines = read_lines(path, password, pages)
     text = "\n".join(t for _, t in lines)
-    if "Trans. Time" in text:
+    # Which bank: only page 1's text, where each bank prints its headers. Later pages are mostly transfer notes, which
+    # anyone who sends you money can write: a ₦10 transfer with the note "Trans. Time" mustn't make OPay's reader run
+    first = "\n".join(t for y, t in lines if y < 10_000)
+    if "Trans. Time" in first:
         owner, df = parse_opay(lines, text)
-    elif "Transaction Detail Money In (NGN) Money Out (NGN)" in text:
+    elif "Transaction Detail Money In (NGN) Money Out (NGN)" in first:
         if hasattr(path, "seek"):
             path.seek(0)  # an upload in memory: read it again, this time word by word
         owner, df = parse_palmpay(path, password, pages)
-    elif "Transaction Details" in text:
+    elif "Transaction Details" in first:
         owner, df = parse_alat(lines, text)
-    elif "Posted Date Value Date" in text:
+    elif "Posted Date Value Date" in first:
         owner, df = parse_access(lines, text)
-    elif "Guaranty Trust Bank" in text:
+    elif "Guaranty Trust Bank" in first:
         owner, df = parse_gtb(lines, text)
-    elif "Kuda" in text and "Date/Time Money In" in text:
+    elif "Kuda" in first and "Date/Time Money In" in first:
         if hasattr(path, "seek"):
             path.seek(0)  # an upload in memory: read it again, this time word by word
         owner, df = parse_kuda(path, password, pages, text)
     else:
-        raise ValueError("Sorry, we can't read this bank's statements yet.")
+        raise Unreadable("Sorry, we can't read this bank's statements yet.")
     return owner.title(), df[["date", "description", "debit", "credit", "account"]]
 
 

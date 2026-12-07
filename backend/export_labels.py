@@ -21,6 +21,14 @@ BANKS = set("""opay alat wema kuda access gtb gtbank guaranty zenith uba fcmb fi
 ecobank keystone moniepoint palmpay paga providus jaiz vfd globus titan trust suntrust parallex unity heritage lotus
 premium optimus signature first bank mfb microfinance plc nigeria digital payments""".split())
 RULES = [*CATEGORIES.values(), *NOTE_CATEGORIES.values()]
+# Anyone who sends you money writes the note, and a cell starting with one of these runs as a formula in Excel or
+# Sheets ("=HYPERLINK(...)"). Such cells get a ' in front, which spreadsheets show as plain text.
+FORMULA = r"^(?=[=+\-@\t\r])"
+
+
+def unescape(column):
+    """Undo the ' before a formula-like cell, after reading labels.csv (train_categorizer.py does the same)."""
+    return column.str.replace(r"^'(?=[=+\-@\t\r])", "", regex=True)
 
 
 def keep(word):
@@ -72,14 +80,14 @@ unique["check"] = words.apply(lambda ws: any(seen[w.lower()] == 1 and not keep(w
 KEY = ["bank", "direction", "description"]
 unique["fresh"] = True  # True: a row the last export didn't have, so nobody has checked its label yet
 if OUT.exists():
-    before = pd.read_csv(OUT).set_index(KEY).label
+    before = pd.read_csv(OUT).assign(description=lambda d: unescape(d.description)).set_index(KEY).label
     kept = before.reindex(pd.MultiIndex.from_frame(unique[KEY])).to_numpy()
     unique["fresh"] = pd.isna(kept)
     unique["label"] = unique.label.where(unique.fresh, kept)
     print(f"Kept {(~unique.fresh).sum()} labels from the last export; {unique.fresh.sum()} rows are new")
 
 OUT.parent.mkdir(exist_ok=True)
-unique.to_csv(OUT, index=False)
+unique.assign(description=unique.description.str.replace(FORMULA, "'", regex=True)).to_csv(OUT, index=False)
 
 print(f"{len(data)} transactions, {internal} internal moves left out, {len(unique)} unique rows written")
 print(f"{len(names)} names and name parts masked, {unique.check.sum()} rows to check for leftover names\n")

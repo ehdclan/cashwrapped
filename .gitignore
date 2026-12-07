@@ -231,3 +231,6 @@ backend/samples/
 # Phone screenshots as taken; the app serves the .jpg copies (browsers besides Safari can't show HEIC)
 *.heic
 backend/data/
+# Cloudflare
+node_modules/
+.wrangler/

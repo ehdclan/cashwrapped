@@ -61,3 +61,17 @@ def test_each_bank_makes_a_wrapped(bank):
     response = client.post("/wrapped", files=upload(f"{bank}.pdf", sample.read_bytes()))
     assert response.status_code == 200
     assert response.json()["wrapped"]["transactions"] > 0
+
+
+def test_rate_limit_counts_the_visitor_behind_a_proxy(monkeypatch):
+    monkeypatch.setattr("api.RATE_LIMIT", 1)
+    # Cloud Run adds the real address last; whatever comes before it, the visitor could have made up
+    ask = lambda real, fake="1.2.3.4": client.post("/bank-request", data={"bank": "Zenith"},
+                                                   headers={"x-forwarded-for": f"{fake}, {real}"}).status_code
+    assert ask("203.0.113.1") == 200
+    assert ask("203.0.113.1", fake="5.6.7.8") == 429  # same visitor: a made-up address doesn't get them past the limit
+    assert ask("203.0.113.2") == 200  # someone else
+
+
+def test_bank_request_only_takes_known_banks():
+    assert client.post("/bank-request", data={"bank": "Ada's secret bank"}).status_code == 422

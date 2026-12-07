@@ -1,0 +1,11 @@
+// The site on Cloudflare: plain files from `next build` (out/), served for free. No server code runs.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "cashwrapped",
+  "compatibility_date": "2026-12-07",
+  "assets": {
+    "directory": "./out",
+    "not_found_handling": "404-page", // unknown addresses get out/404.html
+    "html_handling": "auto-trailing-slash" // /privacy serves out/privacy.html
+  }
+}
