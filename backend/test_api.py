@@ -75,3 +75,8 @@ def test_rate_limit_counts_the_visitor_behind_a_proxy(monkeypatch):
 
 def test_bank_request_only_takes_known_banks():
     assert client.post("/bank-request", data={"bank": "Ada's secret bank"}).status_code == 422
+
+
+def test_alat_rows_printed_twice_are_read_once():
+    from statements import undouble
+    assert undouble("0055--JJaann-- TTOO BBAANNKK") == "05-Jan- TO BANK"  # made-up text

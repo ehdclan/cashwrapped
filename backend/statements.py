@@ -101,9 +101,17 @@ def parse_opay(lines, text):
     return owner, df
 
 
+def undouble(text):
+    """Some ALAT rows are printed twice, one copy on top of the other, so every letter comes out doubled:
+    "0055--JJaann--". Keep one of each pair. (pdfplumber's dedupe_chars() does this too, but reads 7x slower.)"""
+    return " ".join(w[::2] if len(w) % 2 == 0 and w[::2] == w[1::2] else w for w in text.split(" "))
+
+
 def parse_alat(lines, text):
     rows = []
     for _, row, up, down in group(lines, ALAT_ROW):
+        if not re.match(r"\d{2}-\w{3}-", up):
+            up = undouble(up)
         day_month = find(r"^(\d{2}-\w{3}-) ?(.*)", up)  # "05-Jan-" sits on the line above
         year = find(r"^(\d{4}) ?(.*)", down)            # "2026" sits on the line below
         rows.append({
