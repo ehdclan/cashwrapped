@@ -43,7 +43,7 @@ export default function StatementGuide() {
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="mt-4 text-sm font-semibold text-debit underline underline-offset-4 focus-visible:outline-2">
+      <button type="button" onClick={() => setOpen(true)} className="text-sm font-semibold text-debit underline underline-offset-4 focus-visible:outline-2">
         Don&apos;t have your statement yet? See how to get it
       </button>
 

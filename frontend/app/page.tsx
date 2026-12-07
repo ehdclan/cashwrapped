@@ -2,8 +2,10 @@
 
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import Image from "next/image";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import demo from "./demo.json"; // a made-up year, made by backend/make_demo.py
 import StatementGuide from "./guide";
 import Slides, { ICONS, type PersonStats, type WrappedData } from "./Slides";
 import { naira } from "./voice";
@@ -166,6 +168,35 @@ function Loading({ alerts }: { alerts: Alert[] }) {
   );
 }
 
+// The banks /bank-request accepts (WANTED_BANKS in backend/api.py)
+const WANTED_BANKS = ["Moniepoint", "Zenith", "UBA", "First Bank", "Fidelity", "FCMB", "Sterling", "Stanbic IBTC", "Union Bank",
+  "Wema", "Ecobank", "Paga", "FairMoney", "Carbon", "Other"];
+
+/** When we can't read someone's bank: ask which one, so we know which to add next. Sends the bank's name only. */
+function BankRequest() {
+  const [sent, setSent] = useState(false);
+  if (sent) return <p className="mt-3 text-sm">Thanks! The most-asked banks get added first.</p>;
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        fetch(`${API_URL}/bank-request`, { method: "POST", body: new FormData(e.currentTarget) }).catch(() => {});
+        setSent(true);
+      }}
+      className="mt-3 flex gap-2"
+    >
+      <select name="bank" required aria-label="Your bank" defaultValue=""
+        className="min-w-0 flex-1 rounded-full border border-current/25 bg-transparent px-3 py-2 text-sm">
+        <option value="" disabled>Which bank is it?</option>
+        {WANTED_BANKS.map((bank) => <option key={bank}>{bank}</option>)}
+      </select>
+      <button className="rounded-full bg-ink px-4 py-2 text-sm font-semibold text-paper focus-visible:outline-4 focus-visible:outline-marker dark:bg-paper dark:text-ink">
+        Ask for it
+      </button>
+    </form>
+  );
+}
+
 /** Light or dark homepage. No state: CSS shows the right icon, the class on <html> is the truth. */
 function ThemeToggle() {
   const flip = () => {
@@ -191,6 +222,12 @@ export default function Home() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [alerts, setAlerts] = useState(SAMPLE_ALERTS);
+
+  // The backend sleeps when nobody uses it, and takes a few seconds to wake. Start waking it now,
+  // while they find their statement. "no-cors": we only need the request to arrive, not to read the reply.
+  useEffect(() => {
+    fetch(`${API_URL}/ping`, { mode: "no-cors" }).catch(() => {});
+  }, []);
 
   const choose = (list: FileList | null) => {
     setFiles(Array.from(list ?? []).filter((file) => file.type === "application/pdf").slice(0, 5));
@@ -234,7 +271,7 @@ export default function Home() {
   return (
     <MotionConfig reducedMotion="user">
       {result ? (
-        <Slides data={result.wrapped} people={result.people} accounts={files.length} onRestart={() => setResult(null)} />
+        <Slides data={result.wrapped} people={result.people} accounts={files.length || 1} onRestart={() => setResult(null)} />
       ) : (
         <main className="mx-auto grid min-h-dvh max-w-6xl items-center gap-12 px-6 py-12 lg:grid-cols-[1fr_auto] lg:gap-20">
           <ThemeToggle />
@@ -336,23 +373,36 @@ export default function Home() {
               </motion.button>
             </motion.form>
 
-            <StatementGuide />
+            <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
+              <button
+                type="button"
+                onClick={() => setResult(demo as unknown as { wrapped: WrappedData; people: PersonStats[] })}
+                className="text-sm font-semibold underline underline-offset-4 focus-visible:outline-2"
+              >
+                No statement handy? Try a made-up year
+              </button>
+              <StatementGuide />
+            </div>
 
             <AnimatePresence>
               {error && (
-                <motion.p
+                <motion.div
                   initial={{ x: -10, opacity: 0 }}
                   animate={{ x: [0, -8, 8, -4, 0], opacity: 1 }}
                   exit={{ opacity: 0 }}
+                  role="alert"
                   className="mt-4 rounded-2xl bg-debit/10 p-3 text-debit dark:bg-debit dark:text-paper"
                 >
                   {error}
-                </motion.p>
+                  {/* The backend's message for a bank it can't read yet (parse_statement in backend/statements.py) */}
+                  {error.includes("can't read this bank") && <BankRequest />}
+                </motion.div>
               )}
             </AnimatePresence>
 
             <p className="mt-6 font-mono text-xs opacity-60">
-              Your statements are read once to build your Wrapped, then thrown away. We never save them.
+              Your statements are read once to build your Wrapped, then thrown away. We never save them.{" "}
+              <Link href="/privacy" className="underline underline-offset-2">How we handle your data</Link>
             </p>
           </div>
 

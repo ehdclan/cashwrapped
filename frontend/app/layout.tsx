@@ -13,8 +13,11 @@ const sans = Geologica({ variable: "--font-geologica", subsets: ["latin", "latin
 const mono = IBM_Plex_Mono({ variable: "--font-plex-mono", subsets: ["latin", "latin-ext"], weight: ["400", "600"] });
 
 export const metadata: Metadata = {
+  // The site's own address, so link previews (WhatsApp, X) can find opengraph-image.png. Set in .env.production.
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
   title: "CashWrapped",
   description: "Your year in money, from your bank statements.",
+  twitter: { card: "summary_large_image" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

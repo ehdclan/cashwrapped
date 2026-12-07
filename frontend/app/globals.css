@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+/* Tailwind v4 gives buttons the default arrow cursor. Anything you can click shows the hand instead. */
+@layer base {
+  button:not(:disabled), select, summary, label:has(input:not(:disabled)), input[type="checkbox"], input[type="file"] {
+    cursor: pointer;
+  }
+}
+
 /* dark: styles apply when <html> has the "dark" class (the homepage toggle sets it) */
 @custom-variant dark (&:where(.dark, .dark *));
 
